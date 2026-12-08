@@ -9,8 +9,24 @@
   var MAX_JSON_LRU = 120;
   var MAX_BLOB_URL_LRU = 120;
 
+  var INSTANT_IDS = [
+    'fast_01_ui_cards_fx',
+    'fast_02_chars_all24',
+    'fast_03_maps_classic',
+    'fast_04_monsters_bosses_pets',
+    'fast_05_sfx_core'
+  ];
+  var LEGACY_CORE_IDS = [
+    'pack_01_data_ui_cards',
+    'pack_02_chars_normal',
+    'pack_04_maps_classic',
+    'pack_05_monsters_bosses_pets'
+  ];
+
   var dbPromise = null;
   var localServerInfo = null;
+  var cachedFastManifest = null;
+  var cachedFastManifestKey = null;
   var imageCache = new Map();
   var imagePending = new Map();
   var jsonCache = new Map();
@@ -68,7 +84,7 @@
     });
   }
 
-  async function idbGetFile(path) {
+  async function idbGetDirect(path) {
     var db = await openDB();
     return new Promise(function (resolve, reject) {
       var tx = db.transaction([STORE_FILES], 'readonly');
@@ -76,6 +92,16 @@
       req.onsuccess = function () { resolve(req.result ? req.result.blob : null); };
       req.onerror = function () { reject(req.error); };
     });
+  }
+
+  async function idbGetFile(path) {
+    var direct = await idbGetDirect(path);
+    if (direct) return direct;
+    // Transparent PNG -> WebP fallback for fast WebP asset packs
+    if (/\.png$/i.test(path)) {
+      return await idbGetDirect(path.replace(/\.png$/i, '.webp'));
+    }
+    return null;
   }
 
   async function idbCountFiles() {
@@ -128,6 +154,7 @@
     rawCache.clear();
     blobUrlCache.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
     blobUrlCache.clear();
+    if (global.SPSprites && global.SPSprites.clearCache) global.SPSprites.clearCache();
   }
 
   function isLocalOrLanHost() {
@@ -185,7 +212,6 @@
     var hit = lruGet(blobUrlCache, norm);
     if (hit) return hit;
 
-    // Prefer IndexedDB offline file if present, else direct server URL
     var idbBlob = await idbGetFile(norm);
     if (idbBlob) {
       var objUrl = URL.createObjectURL(idbBlob);
@@ -288,10 +314,15 @@
   }
 
   async function cacheAllFromLocalServer(onStatus) {
-    if (!localServerInfo || !localServerInfo.manifest) {
-      throw new Error('找不到本機伺服器資源清單');
+    if (!localServerInfo) throw new Error('找不到本機伺服器');
+    var packs = [];
+    if (localServerInfo.fastManifest && Array.isArray(localServerInfo.fastManifest.instantPacks)) {
+      packs = localServerInfo.fastManifest.instantPacks.concat(localServerInfo.fastManifest.backgroundPacks || []);
+    } else if (localServerInfo.manifest) {
+      packs = localServerInfo.manifest.packs || [];
     }
-    var packs = localServerInfo.manifest.packs || [];
+    if (!packs.length) throw new Error('找不到本機伺服器資源清單');
+
     for (var i = 0; i < packs.length; i++) {
       var pk = packs[i];
       if (onStatus) onStatus('下載本機資源包 ' + pk.filename + ' (' + (i + 1) + '/' + packs.length + ')…', Math.round((i / packs.length) * 100));
@@ -315,7 +346,6 @@
   }
 
   async function callAppsScript(url, payload) {
-    // Use text/plain to avoid CORS preflight (GOO-03)
     var resp = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -327,60 +357,152 @@
     return data;
   }
 
-  async function syncFromAppsScript(url, pin, onStatus) {
+  async function fetchFastManifest(url, pin) {
+    var key = url + '|' + pin;
+    if (cachedFastManifest && cachedFastManifestKey === key) return cachedFastManifest;
+    try {
+      var res = await callAppsScript(url, { action: 'fast_manifest', pin: pin });
+      cachedFastManifest = res.manifest;
+      cachedFastManifestKey = key;
+      return cachedFastManifest;
+    } catch (err) {
+      if (err && String(err.message || '').indexOf('Unknown action: fast_manifest') !== -1) {
+        throw new Error('Apps Script 尚未更新，請貼上最新 Code.gs 並部署「新版本」');
+      }
+      throw err;
+    }
+  }
+
+  async function downloadPackParallel(url, pin, pk, concurrency, onChunkBytes) {
+    if (!pk.fileId) throw new Error('Drive 資料夾缺少檔案：' + pk.filename);
+    var totalSize = pk.driveSize || pk.size;
+    var chunkSize = 2621440; // 2.5 MiB
+    var offsets = [];
+    for (var off = 0; off < totalSize; off += chunkSize) {
+      offsets.push(off);
+    }
+
+    var fullBuf = new Uint8Array(totalSize);
+    var cursor = 0;
+    var workers = [];
+    var workerCount = Math.min(Math.max(1, concurrency || 4), offsets.length);
+
+    async function worker() {
+      while (cursor < offsets.length) {
+        var myOff = offsets[cursor++];
+        var ch = null;
+        var lastErr = null;
+        for (var attempt = 0; attempt < 3; attempt++) {
+          try {
+            ch = await callAppsScript(url, {
+              action: 'chunk',
+              pin: pin,
+              fileId: pk.fileId,
+              offset: myOff,
+              length: chunkSize
+            });
+            break;
+          } catch (err) {
+            lastErr = err;
+            await new Promise(function (r) { setTimeout(r, 700 * (attempt + 1)); });
+          }
+        }
+        if (!ch) throw lastErr || new Error('Chunk download failed');
+        var part = ch.dataBase64 ? base64ToUint8(ch.dataBase64) : new Uint8Array(0);
+        if (part.length > 0) {
+          fullBuf.set(part, myOff);
+          if (onChunkBytes) onChunkBytes(part.length);
+        }
+      }
+    }
+
+    for (var w = 0; w < workerCount; w++) workers.push(worker());
+    await Promise.all(workers);
+    return fullBuf.buffer;
+  }
+
+  async function syncPackList(url, pin, packList, concurrency, onStatus) {
     var existingPacks = await idbListPacks();
     var haveMap = {};
     existingPacks.forEach(function (p) { haveMap[p.id] = p; });
 
-    if (onStatus) onStatus('正在向 Google Drive 讀取資源清單…', 2);
-    var manResp = await callAppsScript(url, { action: 'manifest', pin: pin });
-    var packs = (manResp.manifest && manResp.manifest.packs) || [];
-    if (!packs.length) throw new Error('雲端 manifest 無可用資源包');
+    var todo = packList.filter(function (pk) {
+      return !(haveMap[pk.id] && haveMap[pk.id].size === pk.size);
+    });
+    if (!todo.length) {
+      if (onStatus) onStatus('全部所需資源包已經係最新離線狀態！', 100);
+      return 0;
+    }
 
-    for (var i = 0; i < packs.length; i++) {
-      var pk = packs[i];
-      if (haveMap[pk.id] && haveMap[pk.id].size === pk.size) {
-        if (onStatus) onStatus('已存在跳過：' + pk.filename, Math.round(((i + 1) / packs.length) * 100));
-        continue;
+    var totalBytes = todo.reduce(function (s, p) { return s + (p.driveSize || p.size); }, 0);
+    var downloadedBytes = 0;
+
+    for (var i = 0; i < todo.length; i++) {
+      var pk = todo[i];
+      var pkLabel = pk.title || pk.filename;
+      if (onStatus) {
+        onStatus('極速載入 ' + pkLabel + ' (' + (i + 1) + '/' + todo.length + ')…', Math.round((downloadedBytes / Math.max(1, totalBytes)) * 100));
       }
-      if (!pk.fileId) throw new Error('Drive 資料夾缺少檔案：' + pk.filename);
-
-      var totalSize = pk.driveSize || pk.size;
-      var fullBuf = new Uint8Array(totalSize);
-      var offset = 0;
-      while (offset < totalSize) {
-        var ch = await callAppsScript(url, {
-          action: 'chunk',
-          pin: pin,
-          fileId: pk.fileId,
-          offset: offset,
-          length: 3 * 1024 * 1024
-        });
-        var part = ch.dataBase64 ? base64ToUint8(ch.dataBase64) : new Uint8Array(0);
-        if (part.length === 0) break;
-        fullBuf.set(part, offset);
-        offset += part.length;
-        var pct = Math.round(((i + offset / Math.max(1, totalSize)) / packs.length) * 100);
+      var buf = await downloadPackParallel(url, pin, pk, concurrency, function (delta) {
+        downloadedBytes += delta;
         if (onStatus) {
-          onStatus('雲端下載 ' + pk.filename + ' (' + (offset / 1048576).toFixed(1) + '/' + (totalSize / 1048576).toFixed(1) + ' MB)', pct);
+          var pct = Math.min(99, Math.round((downloadedBytes / Math.max(1, totalBytes)) * 100));
+          onStatus(
+            '極速載入 ' + pkLabel + ' (' + (downloadedBytes / 1048576).toFixed(1) + ' / ' + (totalBytes / 1048576).toFixed(1) + ' MB)',
+            pct
+          );
         }
-        if (ch.done) break;
-      }
-
-      await importZipBuffer(pk.id, pk.filename, fullBuf.buffer, function (done, total) {
-        if (onStatus) onStatus('解壓入離線庫 ' + pk.filename + ' (' + done + '/' + total + ')', Math.round(((i + 0.95) / packs.length) * 100));
+      });
+      await importZipBuffer(pk.id, pk.filename, buf, function (done, total) {
+        if (onStatus) onStatus('解壓寫入 ' + pkLabel + ' (' + done + '/' + total + ')', Math.min(99, Math.round((downloadedBytes / Math.max(1, totalBytes)) * 100)));
       });
     }
-    if (onStatus) onStatus('Google Drive 全部資源包同步完成！', 100);
+    if (onStatus) onStatus('完成載入 ' + todo.length + ' 個資源包！', 100);
+    return todo.length;
+  }
+
+  async function syncFastFromAppsScript(url, pin, onStatus) {
+    if (onStatus) onStatus('正在連接 Google Drive 極速資源清單…', 2);
+    var man = await fetchFastManifest(url, pin);
+    var instant = (man && man.instantPacks) || [];
+    if (!instant.length) throw new Error('雲端 fast_manifest 無可用極速資源包');
+    return await syncPackList(url, pin, instant, 4, onStatus);
+  }
+
+  async function syncBackgroundPacks(url, pin, onStatus) {
+    var man = await fetchFastManifest(url, pin);
+    var bg = (man && man.backgroundPacks) || [];
+    if (!bg.length) return 0;
+    return await syncPackList(url, pin, bg, 2, onStatus);
+  }
+
+  async function syncFromAppsScript(url, pin, onStatus) {
+    var n1 = await syncFastFromAppsScript(url, pin, onStatus);
+    var n2 = await syncBackgroundPacks(url, pin, onStatus);
+    return n1 + n2;
+  }
+
+  async function hasInstantPacksCached() {
+    var packs = await idbListPacks();
+    var ids = new Set(packs.map(function (p) { return p.id; }));
+    var hasFast = INSTANT_IDS.every(function (id) { return ids.has(id); });
+    var hasLegacy = LEGACY_CORE_IDS.every(function (id) { return ids.has(id); });
+    return hasFast || hasLegacy;
   }
 
   async function getStatusSummary() {
     var filesCount = await idbCountFiles();
     var packs = await idbListPacks();
+    var instantReady = await hasInstantPacksCached();
+    var bgReady = ['pack_06_sfx_all', 'pack_07_bgm_lobby_arena', 'pack_08_bgm_quest_boss'].every(function (id) {
+      return packs.some(function (p) { return p.id === id; });
+    });
     return {
       localServer: localServerInfo,
       idbFileCount: filesCount,
       importedPacks: packs,
+      instantReady: instantReady,
+      bgReady: bgReady,
       hasOfflineAssets: filesCount > 100,
       hasAnyAssets: Boolean((localServerInfo && localServerInfo.assetsReady) || filesCount > 100)
     };
@@ -394,8 +516,12 @@
     getArrayBuffer: getArrayBuffer,
     getObjectUrl: getObjectUrl,
     importZipFiles: importZipFiles,
+    importZipBuffer: importZipBuffer,
     cacheAllFromLocalServer: cacheAllFromLocalServer,
+    syncFastFromAppsScript: syncFastFromAppsScript,
+    syncBackgroundPacks: syncBackgroundPacks,
     syncFromAppsScript: syncFromAppsScript,
+    hasInstantPacksCached: hasInstantPacksCached,
     getStatusSummary: getStatusSummary,
     clearAll: idbClearAll
   };

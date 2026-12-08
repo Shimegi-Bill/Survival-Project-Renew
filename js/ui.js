@@ -636,15 +636,94 @@
       progFill.style.width = Math.max(0, Math.min(100, pct || 0)) + '%';
     }
 
-    // Method 1: One-click cache from home local server
+    // Method 1: Google Drive Ultra-Fast Auto-Sync (WebP 4-thread parallel)
+    var savedGas = { url: '', pin: '' };
+    try { savedGas = JSON.parse(localStorage.getItem(GAS_CFG_KEY) || '{}'); } catch (e) {}
+
+    var gasBox = document.createElement('div');
+    gasBox.className = 'sp-box';
+    gasBox.innerHTML =
+      '<b>方法 A（推薦）｜Google Drive 極速自動載入（WebP 4 線並發）</b>' +
+      '<div class="sp-credit">部署好 <code>Code.gs</code> 後，只需輸入一次 Web App 網址同你自定 PIN，以後開 App 免揀 ZIP 自動幾秒載入全部 WebP 畫面＋核心音效，21 首 BGM 於背景靜默補載。</div>' +
+      '<div class="sp-credit">極速包（畫面＋核心音效）：' + (st.instantReady ? '✅ 已就緒' : '⏳ 未同步') +
+      ' ｜ 背景包（21首BGM＋全音效）：' + (st.bgReady ? '✅ 已就緒' : '⏳ 未同步') + '</div>';
+    var urlInp = document.createElement('input');
+    urlInp.className = 'sp-input';
+    urlInp.placeholder = 'https://script.google.com/macros/s/.../exec';
+    urlInp.value = savedGas.url || '';
+    var pinInp = document.createElement('input');
+    pinInp.className = 'sp-input';
+    pinInp.type = 'password';
+    pinInp.placeholder = '你設定的私人 PIN';
+    pinInp.value = savedGas.pin || '';
+
+    var syncBtnRow = document.createElement('div');
+    syncBtnRow.style.display = 'flex';
+    syncBtnRow.style.gap = '8px';
+    syncBtnRow.style.flexWrap = 'wrap';
+
+    var syncFastBtn = document.createElement('button');
+    syncFastBtn.type = 'button';
+    syncFastBtn.className = 'sp-btn sp-btn-primary';
+    syncFastBtn.textContent = '⚡ 儲存並極速同步（WebP＋核心音效）';
+    syncFastBtn.addEventListener('click', async function () {
+      var u = urlInp.value.trim();
+      var p = pinInp.value.trim();
+      if (!u || !p) { toast('請填妥 Apps Script 網址同 PIN'); return; }
+      try { localStorage.setItem(GAS_CFG_KEY, JSON.stringify({ url: u, pin: p })); } catch (e) {}
+      syncFastBtn.disabled = true;
+      try {
+        await global.SPAssets.syncFastFromAppsScript(u, p, onProgress);
+        await refreshAssetBadge();
+        renderHeroSection();
+        renderModeOptions();
+        toast('🎉 極速載入完成！BGM 正於背景靜默補載');
+        runBackgroundBgSync(u, p);
+      } catch (err) {
+        toast('同步失敗：' + err.message);
+      } finally {
+        syncFastBtn.disabled = false;
+      }
+    });
+
+    var syncAllBtn = document.createElement('button');
+    syncAllBtn.type = 'button';
+    syncAllBtn.className = 'sp-btn sp-btn-ghost';
+    syncAllBtn.textContent = '🎵 連同 BGM 一次全部同步';
+    syncAllBtn.addEventListener('click', async function () {
+      var u = urlInp.value.trim();
+      var p = pinInp.value.trim();
+      if (!u || !p) { toast('請填妥 Apps Script 網址同 PIN'); return; }
+      try { localStorage.setItem(GAS_CFG_KEY, JSON.stringify({ url: u, pin: p })); } catch (e) {}
+      syncAllBtn.disabled = true;
+      try {
+        await global.SPAssets.syncFromAppsScript(u, p, onProgress);
+        await refreshAssetBadge();
+        renderHeroSection();
+        renderModeOptions();
+        toast('Google Drive 全部資源＋BGM 同步完成！');
+      } catch (err) {
+        toast('同步失敗：' + err.message);
+      } finally {
+        syncAllBtn.disabled = false;
+      }
+    });
+    syncBtnRow.appendChild(syncFastBtn);
+    syncBtnRow.appendChild(syncAllBtn);
+    gasBox.appendChild(urlInp);
+    gasBox.appendChild(pinInp);
+    gasBox.appendChild(syncBtnRow);
+    body.appendChild(gasBox);
+
+    // Method 2: One-click cache from home local server
     if (st.localServer && st.localServer.packsReady) {
       var cacheBox = document.createElement('div');
       cacheBox.className = 'sp-box';
-      cacheBox.innerHTML = '<b>方法 A｜屋企 Wi-Fi 一鍵離線緩存入手機</b><div class="sp-credit">iPhone 連住屋企伺服器時撳一下，自動儲晒 8 個精簡包去手機，出街無開電腦都可以離線玩！</div>';
+      cacheBox.innerHTML = '<b>方法 B｜屋企 Wi-Fi 一鍵離線緩存入手機</b><div class="sp-credit">iPhone 連住屋企伺服器時撳一下，自動儲晒極速 WebP＋BGM 入手機，出街免開電腦照玩！</div>';
       var cacheBtn = document.createElement('button');
       cacheBtn.type = 'button';
       cacheBtn.className = 'sp-btn sp-btn-primary';
-      cacheBtn.textContent = '⚡ 一鍵由本機伺服器寫入離線庫';
+      cacheBtn.textContent = '🏠 一鍵由本機伺服器寫入離線庫';
       cacheBtn.addEventListener('click', async function () {
         cacheBtn.disabled = true;
         try {
@@ -663,12 +742,12 @@
       body.appendChild(cacheBox);
     }
 
-    // Method 2: Files App / Google Drive Multi-ZIP Import
+    // Method 3: Files App / Google Drive Multi-ZIP Import
     var zipBox = document.createElement('div');
     zipBox.className = 'sp-box';
-    zipBox.innerHTML = '<b>方法 B｜iPhone「檔案 App」直選 Google Drive 精簡包（免設定）</b><div class="sp-credit">入 Google Drive 嘅 <code>11_網頁遊戲專用精簡資源包</code> 多選 <code>pack_01_*.zip</code> 至 <code>pack_08_*.zip</code> 匯入即可永久離線玩。</div>';
+    zipBox.innerHTML = '<b>方法 C｜iPhone「檔案 App」手選 Drive 資源包（免 Apps Script）</b><div class="sp-credit">入 Drive <code>11_網頁遊戲專用精簡資源包</code> 多選 <code>fast_01_*.zip</code> 至 <code>fast_05_*.zip</code>（共 30.0 MB）一次匯入即可永久離線玩。</div>';
     var zipLabel = document.createElement('label');
-    zipLabel.className = 'sp-btn sp-btn-primary';
+    zipLabel.className = 'sp-btn sp-btn-ghost';
     zipLabel.textContent = '📂 選擇 ZIP 資源包匯入';
     var zipInput = document.createElement('input');
     zipInput.type = 'file';
@@ -690,49 +769,6 @@
     zipLabel.appendChild(zipInput);
     zipBox.appendChild(zipLabel);
     body.appendChild(zipBox);
-
-    // Method 3: Google Apps Script PIN Sync
-    var savedGas = { url: '', pin: '' };
-    try { savedGas = JSON.parse(localStorage.getItem(GAS_CFG_KEY) || '{}'); } catch (e) {}
-
-    var gasBox = document.createElement('div');
-    gasBox.className = 'sp-box';
-    gasBox.innerHTML = '<b>方法 C｜Google Apps Script 雲端自動同步（PIN 保護）</b><div class="sp-credit">部署好 <code>game/apps_script/Code.gs</code> 後，貼一次 Web App 網址同你設定嘅 PIN（只存於本機）。</div>';
-    var urlInp = document.createElement('input');
-    urlInp.className = 'sp-input';
-    urlInp.placeholder = 'https://script.google.com/macros/s/.../exec';
-    urlInp.value = savedGas.url || '';
-    var pinInp = document.createElement('input');
-    pinInp.className = 'sp-input';
-    pinInp.type = 'password';
-    pinInp.placeholder = '你設定的私人 PIN';
-    pinInp.value = savedGas.pin || '';
-    var syncBtn = document.createElement('button');
-    syncBtn.type = 'button';
-    syncBtn.className = 'sp-btn sp-btn-ghost';
-    syncBtn.textContent = '☁️ 從 Google Drive 自動同步全部資源包';
-    syncBtn.addEventListener('click', async function () {
-      var u = urlInp.value.trim();
-      var p = pinInp.value.trim();
-      if (!u || !p) { toast('請填妥 Apps Script 網址同 PIN'); return; }
-      try { localStorage.setItem(GAS_CFG_KEY, JSON.stringify({ url: u, pin: p })); } catch (e) {}
-      syncBtn.disabled = true;
-      try {
-        await global.SPAssets.syncFromAppsScript(u, p, onProgress);
-        await refreshAssetBadge();
-        renderHeroSection();
-        renderModeOptions();
-        toast('Google Drive 雲端同步完成！');
-      } catch (err) {
-        toast('同步失敗：' + err.message);
-      } finally {
-        syncBtn.disabled = false;
-      }
-    });
-    gasBox.appendChild(urlInp);
-    gasBox.appendChild(pinInp);
-    gasBox.appendChild(syncBtn);
-    body.appendChild(gasBox);
 
     // Clear cache button
     if (st.idbFileCount > 0) {
@@ -926,11 +962,56 @@
     } catch (e) {}
   }
 
+  var bgSyncRunning = false;
+
+  async function runBackgroundBgSync(url, pin) {
+    if (bgSyncRunning || !url || !pin) return;
+    bgSyncRunning = true;
+    try {
+      var n = await global.SPAssets.syncBackgroundPacks(url, pin, function () {});
+      if (n > 0) {
+        await refreshAssetBadge();
+        if (global.SPAudio && global.SPAudio.getCurrentBgm()) {
+          global.SPAudio.playBGM(global.SPAudio.getCurrentBgm());
+        }
+        toast('🎵 21 首原聲 BGM 與完整音效已於背景載入完成！');
+      }
+    } catch (e) {
+    } finally {
+      bgSyncRunning = false;
+    }
+  }
+
+  async function runAutoFastSync(url, pin) {
+    var bar = document.getElementById('sp-autoload-bar');
+    var msgEl = document.getElementById('sp-autoload-msg');
+    var pctEl = document.getElementById('sp-autoload-pct');
+    var fillEl = document.getElementById('sp-autoload-fill');
+    if (!bar) return;
+    bar.hidden = false;
+    try {
+      await global.SPAssets.syncFastFromAppsScript(url, pin, function (msg, pct) {
+        if (msgEl) msgEl.textContent = '⚡ ' + msg;
+        var p = Math.max(0, Math.min(100, pct || 0));
+        if (pctEl) pctEl.textContent = p + '%';
+        if (fillEl) fillEl.style.width = p + '%';
+      });
+      await refreshAssetBadge();
+      renderHeroSection();
+      renderModeOptions();
+      toast('🎉 極速載入完成！BGM 正於背景靜默補載');
+      setTimeout(function () { if (bar) bar.hidden = true; }, 1400);
+      runBackgroundBgSync(url, pin);
+    } catch (err) {
+      if (msgEl) msgEl.textContent = '⚠️ 自動同步暫停：' + err.message + '（可點右上方 📦 重試）';
+    }
+  }
+
   async function boot() {
     setupViewportGuards();
     await checkAppVersion();
-    await global.SPAssets.detectServer();
-    await refreshAssetBadge();
+    var srv = await global.SPAssets.detectServer();
+    var st = await refreshAssetBadge();
 
     global.SPEngine.init({
       canvas: document.getElementById('sp-game-canvas'),
@@ -943,6 +1024,19 @@
     renderHeroSection();
     renderModeOptions();
     startPreviewLoop();
+
+    // Zero-click auto-load on boot when using public GitHub Pages / iPhone with saved Apps Script config
+    if (!srv) {
+      var savedGas = null;
+      try { savedGas = JSON.parse(localStorage.getItem(GAS_CFG_KEY) || 'null'); } catch (e) {}
+      if (savedGas && savedGas.url && savedGas.pin) {
+        if (!st.instantReady) {
+          runAutoFastSync(savedGas.url, savedGas.pin);
+        } else if (!st.bgReady) {
+          runBackgroundBgSync(savedGas.url, savedGas.pin);
+        }
+      }
+    }
 
     // Events
     document.getElementById('sp-modal-close').addEventListener('click', closeModal);

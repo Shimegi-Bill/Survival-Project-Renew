@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-  <link rel="stylesheet" href="./css/style.css?v=1.0.0">
+  <link rel="stylesheet" href="./css/style.css?v=1.1.0">
 </head>
 <body class="sp-body">
   <div id="sp-app" class="sp-app">
@@ -40,6 +40,13 @@
 
     <!-- LOBBY SCREEN -->
     <main id="sp-lobby" class="sp-lobby">
+      <div id="sp-autoload-bar" class="sp-autoload-bar" hidden>
+        <div class="sp-autoload-top">
+          <span id="sp-autoload-msg">⚡ 正在自動從 Google Drive 極速載入 WebP 資源…</span>
+          <span id="sp-autoload-pct">0%</span>
+        </div>
+        <div class="sp-progress-bar"><div class="sp-progress-fill" id="sp-autoload-fill"></div></div>
+      </div>
       <div class="sp-lobby-grid">
         <!-- Left: Active Character & Equipment Summary -->
         <section class="sp-panel sp-hero-panel">
@@ -228,13 +235,13 @@
     <div id="sp-toast" class="sp-toast" aria-live="polite"></div>
   </div>
 
-  <script defer src="./js/zip.js?v=1.0.0"></script>
-  <script defer src="./js/assets.js?v=1.0.0"></script>
-  <script defer src="./js/audio.js?v=1.0.0"></script>
-  <script defer src="./js/gamedata.js?v=1.0.0"></script>
-  <script defer src="./js/sprites.js?v=1.0.0"></script>
-  <script defer src="./js/maps.js?v=1.0.0"></script>
-  <script defer src="./js/engine.js?v=1.0.0"></script>
-  <script defer src="./js/ui.js?v=1.0.0"></script>
+  <script defer src="./js/zip.js?v=1.1.0"></script>
+  <script defer src="./js/assets.js?v=1.1.0"></script>
+  <script defer src="./js/audio.js?v=1.1.0"></script>
+  <script defer src="./js/gamedata.js?v=1.1.0"></script>
+  <script defer src="./js/sprites.js?v=1.1.0"></script>
+  <script defer src="./js/maps.js?v=1.1.0"></script>
+  <script defer src="./js/engine.js?v=1.1.0"></script>
+  <script defer src="./js/ui.js?v=1.1.0"></script>
 </body>
 </html>
