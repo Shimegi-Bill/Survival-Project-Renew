@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="彩虹冒險">
+  <meta name="theme-color" content="#0b0f1e">
+  <title>彩虹冒險 私人版 · Survival Project</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="stylesheet" href="./css/style.css?v=1.0.0">
+</head>
+<body class="sp-body">
+  <div id="sp-app" class="sp-app">
+    <!-- Top Header / Status Bar -->
+    <header id="sp-topbar" class="sp-topbar">
+      <div class="sp-brand-wrap">
+        <img src="./icon-192.png" alt="Orb" class="sp-brand-icon">
+        <div>
+          <div class="sp-brand-title">彩虹冒險 <span class="sp-badge-private">私人版</span></div>
+          <div class="sp-brand-sub" id="sp-asset-badge">檢查資源狀態中…</div>
+        </div>
+      </div>
+      <div class="sp-wallet">
+        <div class="sp-pill sp-pill-code" title="丁當 (Code)">💰 <span id="sp-wallet-code">0</span></div>
+        <div class="sp-pill sp-pill-spirit" title="水 / 火 / 土 / 風精靈">
+          <span class="sp-el-w">💧<b id="sp-sp-water">0</b></span>
+          <span class="sp-el-f">🔥<b id="sp-sp-fire">0</b></span>
+          <span class="sp-el-e">⛰<b id="sp-sp-earth">0</b></span>
+          <span class="sp-el-a">🌪<b id="sp-sp-wind">0</b></span>
+        </div>
+        <button type="button" class="sp-icon-btn" id="sp-btn-sound" title="音效／音樂設定">🔊</button>
+        <button type="button" class="sp-icon-btn" id="sp-btn-assets" title="Google Drive 資源管理">📦</button>
+        <button type="button" class="sp-icon-btn" id="sp-btn-help" title="玩法與按鍵說明">❔</button>
+      </div>
+    </header>
+
+    <!-- LOBBY SCREEN -->
+    <main id="sp-lobby" class="sp-lobby">
+      <div class="sp-lobby-grid">
+        <!-- Left: Active Character & Equipment Summary -->
+        <section class="sp-panel sp-hero-panel">
+          <div class="sp-panel-head">
+            <h2 class="sp-panel-title">出戰角色</h2>
+            <div class="sp-seg-toggle" id="sp-tier-toggle">
+              <button type="button" class="sp-seg-btn is-active" data-tier="normal">一般版</button>
+              <button type="button" class="sp-seg-btn" data-tier="premium">高級版 ★</button>
+            </div>
+          </div>
+
+          <div class="sp-hero-card">
+            <div class="sp-hero-portrait-wrap">
+              <canvas id="sp-preview-canvas" width="140" height="140" class="sp-preview-canvas"></canvas>
+              <img id="sp-hero-portrait" class="sp-hero-portrait" alt="" hidden>
+            </div>
+            <div class="sp-hero-info">
+              <div class="sp-hero-name-row">
+                <span id="sp-hero-name" class="sp-hero-name">阿龍</span>
+                <span id="sp-hero-en" class="sp-hero-en">Xyrho</span>
+                <span id="sp-hero-elem" class="sp-elem-badge">💧 水</span>
+              </div>
+              <div id="sp-hero-role" class="sp-hero-role">劍與波紋能量戰士</div>
+              <div class="sp-stat-bars" id="sp-hero-stats"></div>
+            </div>
+          </div>
+
+          <div class="sp-char-strip" id="sp-char-strip"></div>
+
+          <div class="sp-equip-row">
+            <div class="sp-equip-slot" data-slot="weapon">
+              <div class="sp-slot-label">武器卡</div>
+              <div class="sp-slot-box" id="sp-slot-weapon">未裝備</div>
+            </div>
+            <div class="sp-equip-slot" data-slot="armor">
+              <div class="sp-slot-label">防具／盾</div>
+              <div class="sp-slot-box" id="sp-slot-armor">未裝備</div>
+            </div>
+            <div class="sp-equip-slot" data-slot="accessory">
+              <div class="sp-slot-label">飾品／鞋</div>
+              <div class="sp-slot-box" id="sp-slot-accessory">未裝備</div>
+            </div>
+            <div class="sp-equip-slot" data-slot="magic">
+              <div class="sp-slot-label">魔法卡</div>
+              <div class="sp-slot-box" id="sp-slot-magic">未裝備</div>
+            </div>
+            <div class="sp-equip-slot" data-slot="pet">
+              <div class="sp-slot-label">寵物</div>
+              <div class="sp-slot-box" id="sp-slot-pet">未帶寵物</div>
+            </div>
+          </div>
+
+          <div class="sp-sub-actions">
+            <button type="button" class="sp-btn sp-btn-ghost" id="sp-btn-cards">🃏 我的卡片與合成</button>
+            <button type="button" class="sp-btn sp-btn-ghost" id="sp-btn-shop">🛒 卡片商店</button>
+            <button type="button" class="sp-btn sp-btn-ghost" id="sp-btn-pets">🐷 寵物同行</button>
+            <button type="button" class="sp-btn sp-btn-ghost" id="sp-btn-save">💾 匯出／匯入存檔</button>
+          </div>
+        </section>
+
+        <!-- Right: Mode & Map Selector + Launch -->
+        <section class="sp-panel sp-play-panel">
+          <div class="sp-panel-head">
+            <h2 class="sp-panel-title">選擇遊戲模式</h2>
+            <span class="sp-rank-pill" id="sp-player-rank">Lv.1 新手冒險者</span>
+          </div>
+
+          <div class="sp-mode-tabs" id="sp-mode-tabs">
+            <button type="button" class="sp-mode-card is-active" data-mode="pvp">
+              <div class="sp-mode-ico">⚔️</div>
+              <div>
+                <div class="sp-mode-name">競技場 PvP</div>
+                <div class="sp-mode-desc">生存混戰／團隊／決鬥／生存之王</div>
+              </div>
+            </button>
+            <button type="button" class="sp-mode-card" data-mode="quest">
+              <div class="sp-mode-ico">🐉</div>
+              <div>
+                <div class="sp-mode-name">PvE 冒險副本</div>
+                <div class="sp-mode-desc">地宮・森林・火山討伐赤龍 Boss</div>
+              </div>
+            </button>
+            <button type="button" class="sp-mode-card" data-mode="skeleton">
+              <div class="sp-mode-ico">💀</div>
+              <div>
+                <div class="sp-mode-name">骷髏生存模式</div>
+                <div class="sp-mode-desc">無限波次＋升級 3 選 1 強化卡</div>
+              </div>
+            </button>
+          </div>
+
+          <div id="sp-mode-options" class="sp-mode-options"></div>
+
+          <div class="sp-launch-bar">
+            <div class="sp-credit">由 Bill Chiu 開發 · 私人收藏參考版</div>
+            <button type="button" class="sp-btn sp-btn-primary sp-btn-launch" id="sp-btn-start">
+              🚀 開始出擊
+            </button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- GAMEPLAY SCREEN -->
+    <section id="sp-game-screen" class="sp-game-screen" hidden>
+      <canvas id="sp-game-canvas" class="sp-game-canvas"></canvas>
+
+      <!-- Top HUD -->
+      <div class="sp-hud-top">
+        <div class="sp-hud-player">
+          <div class="sp-hud-name-line">
+            <span id="sp-hud-cname">阿龍</span>
+            <span id="sp-hud-mode-tag" class="sp-hud-tag">生存模式</span>
+          </div>
+          <div class="sp-bar-wrap">
+            <span class="sp-bar-lbl">HP</span>
+            <div class="sp-bar"><div class="sp-bar-fill is-hp" id="sp-hud-hp"></div></div>
+            <span class="sp-bar-num" id="sp-hud-hp-txt">1000</span>
+          </div>
+          <div class="sp-bar-wrap">
+            <span class="sp-bar-lbl">MP</span>
+            <div class="sp-bar"><div class="sp-bar-fill is-mp" id="sp-hud-mp"></div></div>
+            <span class="sp-bar-num" id="sp-hud-mp-txt">100</span>
+          </div>
+          <div class="sp-bar-wrap">
+            <span class="sp-bar-lbl">BP</span>
+            <div class="sp-bar"><div class="sp-bar-fill is-bp" id="sp-hud-bp"></div></div>
+            <span class="sp-bar-num" id="sp-hud-bp-txt">100</span>
+          </div>
+        </div>
+
+        <div class="sp-hud-center">
+          <div class="sp-hud-timer" id="sp-hud-timer">03:00</div>
+          <div class="sp-hud-objective" id="sp-hud-obj">擊倒敵人！</div>
+        </div>
+
+        <div class="sp-hud-right">
+          <canvas id="sp-minimap-canvas" width="136" height="92" class="sp-minimap"></canvas>
+          <div class="sp-hud-btns">
+            <button type="button" class="sp-mini-btn" id="sp-btn-ingame-bgm" title="切換 BGM">🎵</button>
+            <button type="button" class="sp-mini-btn" id="sp-btn-pause" title="暫停 / 離開">⏸</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Boss Bar (PvE / Survival Boss) -->
+      <div class="sp-boss-bar" id="sp-boss-bar" hidden>
+        <div class="sp-boss-name" id="sp-boss-name">火焰紅龍</div>
+        <div class="sp-bar sp-bar-boss"><div class="sp-bar-fill is-boss" id="sp-boss-hp"></div></div>
+      </div>
+
+      <!-- Stage Banner (Animated Sweep, per Bill's preference) -->
+      <div class="sp-stage-banner" id="sp-stage-banner" hidden>
+        <div class="sp-stage-banner-inner" id="sp-stage-banner-txt">FIGHT!</div>
+      </div>
+
+      <!-- Touch Controls Overlay (Auto shown on touch or toggleable) -->
+      <div class="sp-touch-layer" id="sp-touch-layer">
+        <div class="sp-joystick-zone" id="sp-joy-zone">
+          <div class="sp-joy-base" id="sp-joy-base">
+            <div class="sp-joy-knob" id="sp-joy-knob"></div>
+          </div>
+        </div>
+
+        <div class="sp-action-pad">
+          <button type="button" class="sp-act-btn sp-act-jump" data-act="jump"><span>跳</span></button>
+          <button type="button" class="sp-act-btn sp-act-guard" data-act="guard"><span>防</span></button>
+          <button type="button" class="sp-act-btn sp-act-magic" data-act="magic"><span>魔</span></button>
+          <button type="button" class="sp-act-btn sp-act-ranged" data-act="ranged"><span>射</span></button>
+          <button type="button" class="sp-act-btn sp-act-melee" data-act="melee"><span>斬</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODAL CONTAINER (Reusable custom overlay - NO native <select>) -->
+    <div id="sp-modal-backdrop" class="sp-modal-backdrop" hidden>
+      <div class="sp-modal" role="dialog" aria-modal="true">
+        <div class="sp-modal-head">
+          <h3 id="sp-modal-title" class="sp-modal-title">視窗</h3>
+          <button type="button" class="sp-modal-close" id="sp-modal-close">✕</button>
+        </div>
+        <div id="sp-modal-body" class="sp-modal-body"></div>
+      </div>
+    </div>
+
+    <div id="sp-toast" class="sp-toast" aria-live="polite"></div>
+  </div>
+
+  <script defer src="./js/zip.js?v=1.0.0"></script>
+  <script defer src="./js/assets.js?v=1.0.0"></script>
+  <script defer src="./js/audio.js?v=1.0.0"></script>
+  <script defer src="./js/gamedata.js?v=1.0.0"></script>
+  <script defer src="./js/sprites.js?v=1.0.0"></script>
+  <script defer src="./js/maps.js?v=1.0.0"></script>
+  <script defer src="./js/engine.js?v=1.0.0"></script>
+  <script defer src="./js/ui.js?v=1.0.0"></script>
+</body>
+</html>

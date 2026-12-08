@@ -1,0 +1,25 @@
+{
+  "name": "彩虹冒險 私人版 · Survival Project",
+  "short_name": "彩虹冒險",
+  "description": "由 Bill Chiu 開發的私人經典 2D 動作 RPG（支援 Google Drive 資源包離線遊玩）",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0b0f1e",
+  "theme_color": "#0b0f1e",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
