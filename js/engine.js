@@ -15,6 +15,8 @@
   var callbacks = {};
   var keysDown = new Set();
   var touchState = { joyX: 0, joyY: 0, joyId: null, acts: new Set() };
+  var controlScheme = 'original';
+  var quickCds = { q: 0, w: 0, e: 0 };
   var dpr = 1;
 
   function init(opts) {
@@ -45,13 +47,40 @@
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(code) !== -1) {
         e.preventDefault();
       }
-      if (code === 'KeyZ' || code === 'KeyJ') triggerPlayerAction('melee');
-      else if (code === 'KeyX' || code === 'KeyK') triggerPlayerAction('ranged');
-      else if (code === 'KeyC' || code === 'KeyL') triggerPlayerAction('magic');
-      else if (code === 'Space') triggerPlayerAction('jump');
+      if (e.repeat) return;
+      if (controlScheme === 'wasd') {
+        if (code === 'KeyJ') triggerPlayerAction('melee');
+        else if (code === 'KeyK') triggerPlayerAction('ranged');
+        else if (code === 'KeyL' || code === 'KeyR') triggerPlayerAction('magic');
+        else if (code === 'Digit1') triggerQuickSkill('q');
+        else if (code === 'Digit2') triggerQuickSkill('w');
+        else if (code === 'Digit3') triggerQuickSkill('e');
+      } else {
+        if (code === 'KeyS' || code === 'KeyZ') triggerPlayerAction('melee');
+        else if (code === 'KeyD' || code === 'KeyX') triggerPlayerAction('ranged');
+        else if (code === 'KeyR' || code === 'KeyC') triggerPlayerAction('magic');
+        else if (code === 'KeyQ') triggerQuickSkill('q');
+        else if (code === 'KeyW') triggerQuickSkill('w');
+        else if (code === 'KeyE') triggerQuickSkill('e');
+      }
     });
     window.addEventListener('keyup', function (e) {
       keysDown.delete(e.code);
+    });
+    window.addEventListener('blur', function () {
+      keysDown.clear();
+      touchState.acts.clear();
+    });
+
+    // Q / W / E bottom-center quick skill buttons
+    ['q', 'w', 'e'].forEach(function (qKey) {
+      var btn = document.getElementById('sp-qwe-' + qKey);
+      if (!btn) return;
+      btn.addEventListener('pointerdown', function (ev) {
+        global.SPAudio.unlock();
+        ev.preventDefault();
+        if (running && !paused) triggerQuickSkill(qKey);
+      });
     });
 
     // Multi-touch virtual joystick (pointerdown / pointermove / pointerup)
@@ -135,6 +164,9 @@
     var magicLv = 3;
     var magicElem = charDef.elem;
     var reflectDmg = 0;
+    var skillCritBonus = 0;
+    var skillMpCostMul = 1.0;
+    var hpRegenSec = 0;
 
     if (isPlayer && save) {
       var lvBonus = (save.level - 1) * 0.04;
@@ -146,38 +178,64 @@
       var cardsByUid = {};
       (save.ownedCards || []).forEach(function (c) { cardsByUid[c.uid] = c; });
 
+      var totalSkillLv = 0;
       var wCard = cardsByUid[eq.weapon];
       if (wCard) {
-        var wMult = 1 + (wCard.level - 1) * 0.14;
+        var wGradeMul = wCard.grade === 'gold' ? 1.15 : 1.0;
+        var wMult = (1 + (wCard.level - 1) * 0.14) * wGradeMul;
         if (wCard.type === 'axe') atk = Math.round(atk + 22 * wMult);
         else if (wCard.type === 'sword') atk = Math.round(atk + 16 * wMult);
         else if (wCard.type === 'wand') rng = Math.round(rng + 24 * wMult);
         else if (wCard.type === 'bow') rng = Math.round(rng + 20 * wMult);
         if (wCard.elem === charDef.elem) { atk = Math.round(atk * 1.08); rng = Math.round(rng * 1.08); }
+        totalSkillLv += (wCard.skillLevel || 0);
       }
-      var aCard = cardsByUid[eq.armor];
-      if (aCard) {
-        var aMult = 1 + (aCard.level - 1) * 0.14;
-        hp = Math.round(hp + 180 * aMult);
-        def += Math.round(10 * aMult);
-        if (aCard.type === 'shield') reflectDmg = 0.25;
-      }
-      var accCard = cardsByUid[eq.accessory];
-      if (accCard) {
-        var acMult = 1 + (accCard.level - 1) * 0.12;
-        if (accCard.type === 'boots') spd = Math.round(spd + 30 * acMult);
-        else mp = Math.round(mp + 35 * acMult);
-      }
+
+      var defenseUids = [];
+      if (eq.armor) defenseUids.push(eq.armor);
+      if (eq.accessory && eq.accessory !== eq.armor) defenseUids.push(eq.accessory);
+      defenseUids.forEach(function (uid) {
+        var dCard = cardsByUid[uid];
+        if (!dCard) return;
+        var dGradeMul = dCard.grade === 'gold' ? 1.15 : 1.0;
+        var dMult = (1 + (dCard.level - 1) * 0.14) * dGradeMul;
+        if (dCard.type === 'boots') {
+          spd = Math.round(spd + 32 * dMult);
+          hp = Math.round(hp + 90 * dMult);
+        } else if (dCard.type === 'pendant') {
+          mp = Math.round(mp + 35 * dMult);
+          hp = Math.round(hp + 110 * dMult);
+          hpRegenSec += 2.5 * dMult;
+        } else if (dCard.type === 'shield') {
+          hp = Math.round(hp + 140 * dMult);
+          def += Math.round(12 * dMult);
+          reflectDmg = Math.max(reflectDmg, 0.25);
+        } else {
+          hp = Math.round(hp + 180 * dMult);
+          def += Math.round(10 * dMult);
+        }
+        totalSkillLv += (dCard.skillLevel || 0);
+      });
+
       var mCard = cardsByUid[eq.magic];
       if (mCard) {
         magicLv = Math.min(9, mCard.level);
         magicElem = mCard.elem;
+        if (mCard.grade === 'gold') atk = Math.round(atk * 1.04);
+        totalSkillLv += (mCard.skillLevel || 0);
+      }
+
+      if (totalSkillLv > 0) {
+        skillCritBonus = Math.min(0.22, totalSkillLv * 0.03);
+        skillMpCostMul = Math.max(0.65, 1 - totalSkillLv * 0.04);
+        reflectDmg += Math.min(0.35, totalSkillLv * 0.03);
       }
     }
 
     return {
       maxHp: hp, maxMp: mp, maxBp: bp, atk: atk, rng: rng, spd: spd, def: def,
-      magicLv: magicLv, magicElem: magicElem, reflectDmg: reflectDmg
+      magicLv: magicLv, magicElem: magicElem, reflectDmg: reflectDmg,
+      skillCritBonus: skillCritBonus, skillMpCostMul: skillMpCostMul, hpRegenSec: hpRegenSec
     };
   }
 
@@ -220,6 +278,8 @@
       magicLv: st.magicLv,
       magicElem: st.magicElem,
       reflectDmg: st.reflectDmg,
+      hpRegenSec: st.hpRegenSec || 0,
+      burstTimer: 0,
       anim: 'idle',
       animTime: 0,
       cdMelee: 0,
@@ -243,7 +303,8 @@
       aiGoalY: pos.y,
       buffs: {
         atkMul: 1, spdMul: 1, cdMul: 1, magMul: 1, mpRegenMul: 1,
-        mpCostMul: 1, magCdMul: 1, extraShots: 0, critChance: 0.08,
+        mpCostMul: st.skillMpCostMul || 1, magCdMul: 1, extraShots: 0,
+        critChance: 0.08 + (st.skillCritBonus || 0),
         lifeSteal: 0, dmgReduce: 0, maxHpBonus: 0, healNow: 0
       }
     };
@@ -296,9 +357,20 @@
   async function startMatch(config) {
     stop();
     resizeCanvas();
+    if (config && config.controlScheme) controlScheme = config.controlScheme;
+    quickCds = { q: 0, w: 0, e: 0 };
 
     var mapDef = global.SPData.MAPS.find(function (m) { return m.id === config.mapId; }) || global.SPData.MAPS[0];
     var mapData = await global.SPMaps.loadMap(mapDef);
+
+    if (miniCanvas && mapData.width && mapData.height) {
+      var aspect = mapData.width / mapData.height;
+      var mw = 136;
+      var mh = Math.round(mw / aspect);
+      if (mh > 116) { mh = 116; mw = Math.round(mh * aspect); }
+      miniCanvas.width = Math.max(72, mw);
+      miniCanvas.height = Math.max(60, mh);
+    }
 
     var save = config.save;
     var charDef = global.SPData.CHARS.find(function (c) { return c.id === config.charId; }) || global.SPData.CHARS[0];
@@ -350,8 +422,8 @@
     if (save && save.equippedPet) {
       var pdef = global.SPData.PET_DEFS.find(function (p) { return p.id === save.equippedPet; });
       if (pdef) {
-        pet = { def: pdef, x: player.x - 36, y: player.y + 12, dir: 0, animTime: 0, cdAtk: 1.5 };
-        global.SPSprites.loadSheet('images/game/char_npc/' + pdef.id);
+        pet = { def: pdef, x: player.x - 36, y: player.y + 12, dir: 0, animTime: 0, cdAtk: 1.5, healCd: 3.5 };
+        global.SPSprites.loadSheet('images/game/char_npc/' + (pdef.sprite || pdef.id));
       }
     }
 
@@ -468,6 +540,35 @@
     doFighterAction(p, act);
   }
 
+  function triggerQuickSkill(qKey) {
+    if (!state || !running || paused) return;
+    var p = state.player;
+    if (!p || p.dead) return;
+    if (qKey === 'q') {
+      if (quickCds.q > 0) return;
+      quickCds.q = 1.6;
+      doFighterAction(p, 'jump');
+    } else if (qKey === 'w') {
+      if (quickCds.w > 0) return;
+      if (p.bp < 25) {
+        addFloat(p.x, p.y - 46, 'BP 不足', '#facc15');
+        return;
+      }
+      p.bp -= 25;
+      p.burstTimer = 4.0;
+      quickCds.w = 14.0;
+      addFloat(p.x, p.y - 54, '⚡ 精靈爆發!', '#38bdf8');
+      global.SPAudio.playSFX('audio/sounds/global/card_use.wav', 0.85);
+    } else if (qKey === 'e') {
+      if (quickCds.e > 0) return;
+      quickCds.e = 18.0;
+      p.hp = Math.min(p.maxHp, p.hp + 160);
+      p.mp = Math.min(p.maxMp, p.mp + 30);
+      addFloat(p.x, p.y - 54, '+160 HP / +30 MP', '#4ade80');
+      global.SPAudio.playSFX('audio/sounds/game/char/heal.wav', 0.85);
+    }
+  }
+
   function doFighterAction(f, act) {
     if (f.dead || f.anim === 'hit' || f.anim === 'down') return;
     var sfxBase = 'audio/sounds/game/char/' + f.charDef.sfxDir + '/';
@@ -558,7 +659,8 @@
     if (attacker && attacker.team === target.team && attacker !== target) return;
 
     var adv = global.SPData.getElementAdvantage(elem, target.elem);
-    var isCrit = attacker && attacker.buffs && Math.random() < attacker.buffs.critChance;
+    var extraCrit = (attacker && attacker.burstTimer > 0) ? 0.35 : 0;
+    var isCrit = attacker && attacker.buffs && Math.random() < (attacker.buffs.critChance + extraCrit);
     var dmg = rawDmg * adv * (isCrit ? 1.6 : 1.0);
     var defFactor = Math.max(0.3, 1 - ((target.def || 0) / 140));
     dmg *= defFactor;
@@ -749,6 +851,9 @@
 
   function updateWorld(dt) {
     state.elapsed += dt;
+    if (quickCds.q > 0) quickCds.q = Math.max(0, quickCds.q - dt);
+    if (quickCds.w > 0) quickCds.w = Math.max(0, quickCds.w - dt);
+    if (quickCds.e > 0) quickCds.e = Math.max(0, quickCds.e - dt);
 
     // Timer
     if (state.mode === 'pvp' || state.mode === 'quest') {
@@ -923,7 +1028,11 @@
     if (f.cdMagic > 0) f.cdMagic -= dt;
     if (f.hitFlash > 0) f.hitFlash -= dt;
     if (f.invuln > 0) f.invuln -= dt;
+    if (f.burstTimer > 0) f.burstTimer = Math.max(0, f.burstTimer - dt);
 
+    if (f.hpRegenSec > 0 && f.hp < f.maxHp) {
+      f.hp = Math.min(f.maxHp, f.hp + f.hpRegenSec * dt);
+    }
     f.mp = Math.min(f.maxMp, f.mp + 7.5 * f.buffs.mpRegenMul * dt);
     if (!f.guarding) f.bp = Math.min(f.maxBp, f.bp + 9 * dt);
     if (f.isKing && state.mode === 'pvp' && state.subMode === 'king') {
@@ -938,18 +1047,43 @@
       if (f.z <= 0) { f.z = 0; f.vz = 0; }
     }
 
-    // Movement input
+    // Movement & Hold inputs
     var mx = 0, my = 0;
+    var sprinting = false;
+    var busyAttack = (f.anim === 'melee' || f.anim === 'ranged' || f.anim === 'magic');
+
     if (f.isPlayer) {
-      if (keysDown.has('ArrowLeft') || keysDown.has('KeyA')) mx -= 1;
-      if (keysDown.has('ArrowRight') || keysDown.has('KeyD')) mx += 1;
-      if (keysDown.has('ArrowUp') || keysDown.has('KeyW')) my -= 1;
-      if (keysDown.has('ArrowDown') || keysDown.has('KeyS')) my += 1;
-      if (Math.abs(touchState.joyX) > 0.05 || Math.abs(touchState.joyY) > 0.05) {
+      if (keysDown.has('ArrowLeft') || (controlScheme === 'wasd' && keysDown.has('KeyA'))) mx -= 1;
+      if (keysDown.has('ArrowRight') || (controlScheme === 'wasd' && keysDown.has('KeyD'))) mx += 1;
+      if (keysDown.has('ArrowUp') || (controlScheme === 'wasd' && keysDown.has('KeyW'))) my -= 1;
+      if (keysDown.has('ArrowDown') || (controlScheme === 'wasd' && keysDown.has('KeyS'))) my += 1;
+      var joyMag = Math.hypot(touchState.joyX, touchState.joyY);
+      if (joyMag > 0.05) {
         mx = touchState.joyX;
         my = touchState.joyY;
       }
-      f.guarding = keysDown.has('KeyV') || touchState.acts.has('guard');
+
+      f.guarding = keysDown.has('Space') || (controlScheme === 'original' && keysDown.has('KeyV')) || touchState.acts.has('guard');
+
+      // Hold-to-attack / hold-to-ranged repeat
+      var meleeHeld = (controlScheme === 'wasd' ? keysDown.has('KeyJ') : (keysDown.has('KeyS') || keysDown.has('KeyZ'))) || touchState.acts.has('melee');
+      var rangedHeld = (controlScheme === 'wasd' ? keysDown.has('KeyK') : (keysDown.has('KeyD') || keysDown.has('KeyX'))) || touchState.acts.has('ranged');
+      if (!f.guarding && !busyAttack) {
+        if (meleeHeld && f.cdMelee <= 0) {
+          doFighterAction(f, 'melee');
+          busyAttack = true;
+        } else if (rangedHeld && f.cdRanged <= 0) {
+          doFighterAction(f, 'ranged');
+          busyAttack = true;
+        }
+      }
+
+      var runKeyHeld = controlScheme === 'wasd' ? (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight')) : keysDown.has('KeyA');
+      var moveMag = Math.hypot(mx, my);
+      if ((runKeyHeld || joyMag > 0.78) && moveMag > 0.1 && f.bp > 4 && !f.guarding && !busyAttack) {
+        sprinting = true;
+        f.bp = Math.max(0, f.bp - 16 * dt);
+      }
     } else {
       var aiMove = computeAiInput(f, dt);
       mx = aiMove.mx;
@@ -959,23 +1093,24 @@
     var mag = Math.hypot(mx, my);
     if (mag > 1) { mx /= mag; my /= mag; }
 
-    var busyAttack = (f.anim === 'melee' || f.anim === 'ranged' || f.anim === 'magic');
     var fric = (state.mapData.def && state.mapData.def.friction) || 1.0;
 
     if (f.guarding && !busyAttack) {
       f.anim = 'guard';
-      mx *= 0.25; my *= 0.25;
+      mx *= 0.35; my *= 0.35;
     } else if (busyAttack) {
       mx *= 0.22; my *= 0.22;
     }
 
-    var targetVx = mx * f.spd * f.buffs.spdMul;
-    var targetVy = my * f.spd * f.buffs.spdMul;
+    var burstMul = f.burstTimer > 0 ? 1.35 : 1.0;
+    var runMul = sprinting ? 1.42 : 1.0;
+    var targetVx = mx * f.spd * f.buffs.spdMul * burstMul * runMul;
+    var targetVy = my * f.spd * f.buffs.spdMul * burstMul * runMul;
     var accel = Math.min(1, dt * 14 * fric);
     f.vx += (targetVx - f.vx) * accel;
     f.vy += (targetVy - f.vy) * accel;
 
-    if (!busyAttack && mag > 0.1) {
+    if (!busyAttack && !f.guarding && mag > 0.1) {
       var d8 = vecToDir8(mx, my);
       if (d8 !== null) f.dir = d8;
     }
@@ -1015,7 +1150,7 @@
       if (f.animTime >= 0.2) { f.anim = 'idle'; f.animTime = 0; }
     } else if (!f.guarding) {
       if (f.z > 2) f.anim = 'jump';
-      else if (Math.hypot(f.vx, f.vy) > 155) f.anim = 'run';
+      else if (sprinting || Math.hypot(f.vx, f.vy) > 175) f.anim = 'run';
       else if (Math.hypot(f.vx, f.vy) > 20) f.anim = 'walk';
       else f.anim = 'idle';
     }
@@ -1173,7 +1308,7 @@
     pet.y += (ty - pet.y) * Math.min(1, dt * 6);
     pet.dir = p.dir;
 
-    if (pet.def.id === 'pet_pig') {
+    if (pet.def.id === 'pet_pig' || pet.def.id === 'pet_slime_blue') {
       // Auto-loot nearby spirits & code!
       for (var i = state.pickups.length - 1; i >= 0; i--) {
         var pk = state.pickups[i];
@@ -1185,6 +1320,17 @@
           if (d < 26) {
             collectPickup(pk);
             state.pickups.splice(i, 1);
+          }
+        }
+      }
+      if (pet.def.id === 'pet_slime_blue') {
+        pet.healCd = (pet.healCd || 0) - dt;
+        if (pet.healCd <= 0) {
+          pet.healCd = 3.5;
+          if (p.hp < p.maxHp || p.mp < p.maxMp) {
+            p.hp = Math.min(p.maxHp, p.hp + 35);
+            p.mp = Math.min(p.maxMp, p.mp + 8);
+            addFloat(p.x, p.y - 46, '+35 HP', '#38bdf8');
           }
         }
       }
@@ -1352,14 +1498,47 @@
     }
 
     if (!f.dead) {
-      var label = (f.isKing ? '👑 ' : '') + f.name;
-      global.SPSprites.drawOutlinedText(ctx, label, f.x, f.y - 68 - f.z, f.isPlayer ? '#86efac' : '#f8fafc', '800 12px sans-serif');
-      // Overhead HP bar
+      if (f.isKing) {
+        global.SPSprites.drawOutlinedText(ctx, '👑', f.x, f.y - 68 - f.z, '#fde047', '900 15px sans-serif');
+      }
+      // Under-feet compact HUD matching survivalprojectgame.com
       var bw = 46;
-      ctx.fillStyle = 'rgba(0,0,0,0.65)';
-      ctx.fillRect(f.x - bw / 2, f.y - 62 - f.z, bw, 5);
-      ctx.fillStyle = f.isPlayer ? '#4ade80' : (f.team === 0 ? '#38bdf8' : '#ef4444');
-      ctx.fillRect(f.x - bw / 2, f.y - 62 - f.z, bw * Math.max(0, f.hp / f.maxHp), 5);
+      var bx = f.x - bw / 2;
+      var by = f.y + 12;
+
+      var elemCol = (global.SPData.ELEM_META[f.elem] || global.SPData.ELEM_META.water).color;
+      ctx.save();
+      ctx.fillStyle = elemCol;
+      ctx.beginPath();
+      ctx.arc(bx + 4, by - 4, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      global.SPSprites.drawOutlinedText(ctx, f.kills + ' KO', f.x + 6, by, '#fde047', '800 9px sans-serif');
+
+      // HP bar
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillRect(bx, by + 3, bw, 4);
+      ctx.fillStyle = (f.isPlayer || f.team === 0) ? '#a3e635' : '#ef4444';
+      ctx.fillRect(bx, by + 3, bw * Math.max(0, f.hp / f.maxHp), 4);
+
+      // MP bar
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillRect(bx, by + 8, bw, 3);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(bx, by + 8, bw * Math.max(0, f.mp / f.maxMp), 3);
+
+      // BP bar (for player)
+      var nameY = by + 23;
+      if (f.isPlayer) {
+        ctx.fillStyle = 'rgba(0,0,0,0.75)';
+        ctx.fillRect(bx, by + 12, bw, 2.5);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(bx, by + 12, bw * Math.max(0, f.bp / f.maxBp), 2.5);
+        nameY = by + 27;
+      }
+
+      var label = (f.isKing ? '👑 ' : '') + f.name;
+      global.SPSprites.drawOutlinedText(ctx, label, f.x, nameY, f.isPlayer ? '#86efac' : '#f8fafc', '800 11px sans-serif');
     }
   }
 
@@ -1390,7 +1569,7 @@
   }
 
   function drawPet(pet) {
-    var sheet = getSheetSync('images/game/char_npc/' + pet.def.id);
+    var sheet = getSheetSync('images/game/char_npc/' + (pet.def.sprite || pet.def.id));
     if (sheet) {
       var fr = Math.min(sheet.frames.length - 1, Math.floor(pet.animTime * 8) % 2 * 8 + (pet.dir % 8));
       if (global.SPSprites.drawFrame(ctx, sheet, fr, pet.x, pet.y, { scale: 0.9 })) return;
@@ -1458,6 +1637,29 @@
       }
     }
 
+    var skelWrap = document.getElementById('sp-skel-exp-wrap');
+    if (skelWrap) {
+      skelWrap.hidden = (state.mode !== 'skeleton');
+      if (state.mode === 'skeleton') {
+        var sf = document.getElementById('sp-skel-exp-fill');
+        var sl = document.getElementById('sp-skel-exp-lbl');
+        if (sf) sf.style.width = Math.min(100, (state.skelXp / Math.max(1, state.skelNextXp)) * 100) + '%';
+        if (sl) sl.textContent = 'Level ' + state.skelLevel;
+      }
+    }
+
+    ['q', 'w', 'e'].forEach(function (qKey) {
+      var btn = document.getElementById('sp-qwe-' + qKey);
+      if (!btn) return;
+      var cdEl = btn.querySelector('.sp-qwe-cd');
+      var v = quickCds[qKey] || 0;
+      btn.classList.toggle('is-on-cd', v > 0);
+      if (cdEl) {
+        cdEl.hidden = v <= 0;
+        if (v > 0) cdEl.textContent = v.toFixed(0);
+      }
+    });
+
     var boss = state.monsters.find(function (m) { return m.isBoss && !m.dead; });
     var bossWrap = document.getElementById('sp-boss-bar');
     if (bossWrap) {
@@ -1492,6 +1694,9 @@
     setPaused: setPaused,
     stop: stop,
     isRunning: function () { return running; },
-    triggerAction: triggerPlayerAction
+    triggerAction: triggerPlayerAction,
+    triggerQuickSkill: triggerQuickSkill,
+    setControlScheme: function (s) { controlScheme = (s === 'wasd' ? 'wasd' : 'original'); },
+    getControlScheme: function () { return controlScheme; }
   };
 })(window);

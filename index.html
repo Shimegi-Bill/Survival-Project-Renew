@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-  <link rel="stylesheet" href="./css/style.css?v=1.1.0">
+  <link rel="stylesheet" href="./css/style.css?v=1.2.0">
 </head>
 <body class="sp-body">
   <div id="sp-app" class="sp-app">
@@ -20,7 +20,7 @@
       <div class="sp-brand-wrap">
         <img src="./icon-192.png" alt="Orb" class="sp-brand-icon">
         <div>
-          <div class="sp-brand-title">彩虹冒險 <span class="sp-badge-private">私人版</span></div>
+          <div class="sp-brand-title">彩虹冒險 <span class="sp-badge-private">私人版 v1.2</span></div>
           <div class="sp-brand-sub" id="sp-asset-badge">檢查資源狀態中…</div>
         </div>
       </div>
@@ -33,7 +33,8 @@
           <span class="sp-el-a">🌪<b id="sp-sp-wind">0</b></span>
         </div>
         <button type="button" class="sp-icon-btn" id="sp-btn-sound" title="音效／音樂設定">🔊</button>
-        <button type="button" class="sp-icon-btn" id="sp-btn-assets" title="Google Drive 資源管理">📦</button>
+        <button type="button" class="sp-icon-btn" id="sp-btn-assets" title="資源載入管理（免信用卡／Drive／本機）">📦</button>
+        <button type="button" class="sp-icon-btn" id="sp-btn-settings" title="遊戲與操作設定 (F2)">⚙️</button>
         <button type="button" class="sp-icon-btn" id="sp-btn-help" title="玩法與按鍵說明">❔</button>
       </div>
     </header>
@@ -48,13 +49,14 @@
         <div class="sp-progress-bar"><div class="sp-progress-fill" id="sp-autoload-fill"></div></div>
       </div>
       <div class="sp-lobby-grid">
-        <!-- Left: Active Character & Equipment Summary -->
+        <!-- Left: Active Character & Official 4 Card Slots -->
         <section class="sp-panel sp-hero-panel">
           <div class="sp-panel-head">
             <h2 class="sp-panel-title">出戰角色</h2>
             <div class="sp-seg-toggle" id="sp-tier-toggle">
               <button type="button" class="sp-seg-btn is-active" data-tier="normal">一般版</button>
               <button type="button" class="sp-seg-btn" data-tier="premium">高級版 ★</button>
+              <button type="button" class="sp-seg-btn" id="sp-btn-random-char" title="隨機選擇角色">🎲 隨機</button>
             </div>
           </div>
 
@@ -76,35 +78,33 @@
 
           <div class="sp-char-strip" id="sp-char-strip"></div>
 
+          <!-- Official 4 tall (50:93) equipment slots -->
           <div class="sp-equip-row">
             <div class="sp-equip-slot" data-slot="weapon">
               <div class="sp-slot-label">武器卡</div>
               <div class="sp-slot-box" id="sp-slot-weapon">未裝備</div>
             </div>
             <div class="sp-equip-slot" data-slot="armor">
-              <div class="sp-slot-label">防具／盾</div>
+              <div class="sp-slot-label">防具卡</div>
               <div class="sp-slot-box" id="sp-slot-armor">未裝備</div>
-            </div>
-            <div class="sp-equip-slot" data-slot="accessory">
-              <div class="sp-slot-label">飾品／鞋</div>
-              <div class="sp-slot-box" id="sp-slot-accessory">未裝備</div>
             </div>
             <div class="sp-equip-slot" data-slot="magic">
               <div class="sp-slot-label">魔法卡</div>
               <div class="sp-slot-box" id="sp-slot-magic">未裝備</div>
             </div>
             <div class="sp-equip-slot" data-slot="pet">
-              <div class="sp-slot-label">寵物</div>
+              <div class="sp-slot-label">寵物卡</div>
               <div class="sp-slot-box" id="sp-slot-pet">未帶寵物</div>
             </div>
           </div>
 
           <div class="sp-sub-actions">
-            <button type="button" class="sp-btn sp-btn-ghost" id="sp-btn-cards">🃏 我的卡片與合成</button>
+            <button type="button" class="sp-btn sp-btn-ghost" id="sp-btn-cards">🃏 我的卡片與合成 (F8)</button>
             <button type="button" class="sp-btn sp-btn-ghost" id="sp-btn-shop">🛒 卡片商店</button>
             <button type="button" class="sp-btn sp-btn-ghost" id="sp-btn-pets">🐷 寵物同行</button>
             <button type="button" class="sp-btn sp-btn-ghost" id="sp-btn-save">💾 匯出／匯入存檔</button>
           </div>
+          <div id="sp-control-hint" class="sp-credit">操作：方向鍵移動 · A奔跑 · S攻擊 · D遠端 · Space防禦 · R魔法 · QWE技能</div>
         </section>
 
         <!-- Right: Mode & Map Selector + Launch -->
@@ -133,7 +133,7 @@
               <div class="sp-mode-ico">💀</div>
               <div>
                 <div class="sp-mode-name">骷髏生存模式</div>
-                <div class="sp-mode-desc">無限波次＋升級 3 選 1 強化卡</div>
+                <div class="sp-mode-desc">無限波次＋升級 3 選 1 原版卡片</div>
               </div>
             </button>
           </div>
@@ -150,45 +150,54 @@
       </div>
     </main>
 
-    <!-- GAMEPLAY SCREEN -->
+    <!-- GAMEPLAY SCREEN (survivalprojectgame.com layout) -->
     <section id="sp-game-screen" class="sp-game-screen" hidden>
       <canvas id="sp-game-canvas" class="sp-game-canvas"></canvas>
 
       <!-- Top HUD -->
       <div class="sp-hud-top">
-        <div class="sp-hud-player">
-          <div class="sp-hud-name-line">
-            <span id="sp-hud-cname">阿龍</span>
-            <span id="sp-hud-mode-tag" class="sp-hud-tag">生存模式</span>
+        <!-- Top-Left: Retro Timer + KO/Objective + Compact Status Strip -->
+        <div class="sp-hud-left">
+          <div class="sp-hud-timer-row">
+            <div class="sp-hud-timer" id="sp-hud-timer">03:00</div>
+            <div class="sp-hud-objective" id="sp-hud-obj">擊倒敵人！</div>
           </div>
-          <div class="sp-bar-wrap">
-            <span class="sp-bar-lbl">HP</span>
-            <div class="sp-bar"><div class="sp-bar-fill is-hp" id="sp-hud-hp"></div></div>
-            <span class="sp-bar-num" id="sp-hud-hp-txt">1000</span>
-          </div>
-          <div class="sp-bar-wrap">
-            <span class="sp-bar-lbl">MP</span>
-            <div class="sp-bar"><div class="sp-bar-fill is-mp" id="sp-hud-mp"></div></div>
-            <span class="sp-bar-num" id="sp-hud-mp-txt">100</span>
-          </div>
-          <div class="sp-bar-wrap">
-            <span class="sp-bar-lbl">BP</span>
-            <div class="sp-bar"><div class="sp-bar-fill is-bp" id="sp-hud-bp"></div></div>
-            <span class="sp-bar-num" id="sp-hud-bp-txt">100</span>
+          <div class="sp-hud-player">
+            <div class="sp-hud-name-line">
+              <span id="sp-hud-cname">阿龍</span>
+              <span id="sp-hud-mode-tag" class="sp-hud-tag">生存模式</span>
+            </div>
+            <div class="sp-bar-wrap">
+              <span class="sp-bar-lbl">HP</span>
+              <div class="sp-bar"><div class="sp-bar-fill is-hp" id="sp-hud-hp"></div></div>
+              <span class="sp-bar-num" id="sp-hud-hp-txt">1000</span>
+            </div>
+            <div class="sp-bar-wrap">
+              <span class="sp-bar-lbl">MP</span>
+              <div class="sp-bar"><div class="sp-bar-fill is-mp" id="sp-hud-mp"></div></div>
+              <span class="sp-bar-num" id="sp-hud-mp-txt">100</span>
+            </div>
+            <div class="sp-bar-wrap">
+              <span class="sp-bar-lbl">BP</span>
+              <div class="sp-bar"><div class="sp-bar-fill is-bp" id="sp-hud-bp"></div></div>
+              <span class="sp-bar-num" id="sp-hud-bp-txt">100</span>
+            </div>
           </div>
         </div>
 
-        <div class="sp-hud-center">
-          <div class="sp-hud-timer" id="sp-hud-timer">03:00</div>
-          <div class="sp-hud-objective" id="sp-hud-obj">擊倒敵人！</div>
+        <!-- Top-Center: Hamburger Menu + Skeleton EXP Bar -->
+        <div class="sp-hud-center-top">
+          <button type="button" class="sp-menu-hamburger" id="sp-btn-pause" title="遊戲選單 (Esc)">≡</button>
+          <div class="sp-skel-exp-wrap" id="sp-skel-exp-wrap" hidden>
+            <div class="sp-skel-exp-bar"><div class="sp-skel-exp-fill" id="sp-skel-exp-fill"></div></div>
+            <div class="sp-skel-exp-lbl" id="sp-skel-exp-lbl">Level 1</div>
+          </div>
         </div>
 
+        <!-- Top-Right: Aspect-locked Minimap + BGM Toggle -->
         <div class="sp-hud-right">
-          <canvas id="sp-minimap-canvas" width="136" height="92" class="sp-minimap"></canvas>
-          <div class="sp-hud-btns">
-            <button type="button" class="sp-mini-btn" id="sp-btn-ingame-bgm" title="切換 BGM">🎵</button>
-            <button type="button" class="sp-mini-btn" id="sp-btn-pause" title="暫停 / 離開">⏸</button>
-          </div>
+          <button type="button" class="sp-mini-btn" id="sp-btn-ingame-bgm" title="切換 BGM">🎵</button>
+          <canvas id="sp-minimap-canvas" width="128" height="128" class="sp-minimap"></canvas>
         </div>
       </div>
 
@@ -198,12 +207,34 @@
         <div class="sp-bar sp-bar-boss"><div class="sp-bar-fill is-boss" id="sp-boss-hp"></div></div>
       </div>
 
-      <!-- Stage Banner (Animated Sweep, per Bill's preference) -->
+      <!-- Stage Banner -->
       <div class="sp-stage-banner" id="sp-stage-banner" hidden>
         <div class="sp-stage-banner-inner" id="sp-stage-banner-txt">FIGHT!</div>
       </div>
 
-      <!-- Touch Controls Overlay (Auto shown on touch or toggleable) -->
+      <!-- Bottom-Center: Authentic Q / W / E Quick-Skill Slots -->
+      <div class="sp-qwe-bar" id="sp-qwe-bar">
+        <button type="button" class="sp-qwe-slot" id="sp-qwe-q" data-qwe="q" title="跳躍閃避 (Q / 1)">
+          <span class="sp-qwe-ico">🦅</span>
+          <span class="sp-qwe-lbl">閃避</span>
+          <span class="sp-qwe-key">Q</span>
+          <span class="sp-qwe-cd" hidden></span>
+        </button>
+        <button type="button" class="sp-qwe-slot" id="sp-qwe-w" data-qwe="w" title="精靈爆發 (W / 2)">
+          <span class="sp-qwe-ico">⚡</span>
+          <span class="sp-qwe-lbl">爆發</span>
+          <span class="sp-qwe-key">W</span>
+          <span class="sp-qwe-cd" hidden></span>
+        </button>
+        <button type="button" class="sp-qwe-slot" id="sp-qwe-e" data-qwe="e" title="緊急回復 (E / 3)">
+          <span class="sp-qwe-ico">💚</span>
+          <span class="sp-qwe-lbl">回復</span>
+          <span class="sp-qwe-key">E</span>
+          <span class="sp-qwe-cd" hidden></span>
+        </button>
+      </div>
+
+      <!-- Touch Controls Overlay (4 Golden Buttons + Virtual Joystick matching survivalprojectgame.com) -->
       <div class="sp-touch-layer" id="sp-touch-layer">
         <div class="sp-joystick-zone" id="sp-joy-zone">
           <div class="sp-joy-base" id="sp-joy-base">
@@ -211,12 +242,11 @@
           </div>
         </div>
 
-        <div class="sp-action-pad">
-          <button type="button" class="sp-act-btn sp-act-jump" data-act="jump"><span>跳</span></button>
-          <button type="button" class="sp-act-btn sp-act-guard" data-act="guard"><span>防</span></button>
-          <button type="button" class="sp-act-btn sp-act-magic" data-act="magic"><span>魔</span></button>
-          <button type="button" class="sp-act-btn sp-act-ranged" data-act="ranged"><span>射</span></button>
-          <button type="button" class="sp-act-btn sp-act-melee" data-act="melee"><span>斬</span></button>
+        <div class="sp-action-pad" id="sp-action-pad">
+          <button type="button" class="sp-act-btn sp-act-magic" data-act="magic"><span>魔法</span></button>
+          <button type="button" class="sp-act-btn sp-act-guard" data-act="guard"><span>防禦</span></button>
+          <button type="button" class="sp-act-btn sp-act-ranged" data-act="ranged"><span>遠端</span></button>
+          <button type="button" class="sp-act-btn sp-act-melee" data-act="melee"><span>攻擊</span></button>
         </div>
       </div>
     </section>
@@ -235,13 +265,13 @@
     <div id="sp-toast" class="sp-toast" aria-live="polite"></div>
   </div>
 
-  <script defer src="./js/zip.js?v=1.1.0"></script>
-  <script defer src="./js/assets.js?v=1.1.0"></script>
-  <script defer src="./js/audio.js?v=1.1.0"></script>
-  <script defer src="./js/gamedata.js?v=1.1.0"></script>
-  <script defer src="./js/sprites.js?v=1.1.0"></script>
-  <script defer src="./js/maps.js?v=1.1.0"></script>
-  <script defer src="./js/engine.js?v=1.1.0"></script>
-  <script defer src="./js/ui.js?v=1.1.0"></script>
+  <script defer src="./js/zip.js?v=1.2.0"></script>
+  <script defer src="./js/assets.js?v=1.2.0"></script>
+  <script defer src="./js/audio.js?v=1.2.0"></script>
+  <script defer src="./js/gamedata.js?v=1.2.0"></script>
+  <script defer src="./js/sprites.js?v=1.2.0"></script>
+  <script defer src="./js/maps.js?v=1.2.0"></script>
+  <script defer src="./js/engine.js?v=1.2.0"></script>
+  <script defer src="./js/ui.js?v=1.2.0"></script>
 </body>
 </html>

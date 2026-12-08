@@ -5,6 +5,7 @@
   var DB_VER = 1;
   var STORE_FILES = 'files';
   var STORE_PACKS = 'packs';
+  var CDN_CFG_KEY = 'sp_private_cdn_v1';
   var MAX_IMAGE_LRU = 85;
   var MAX_JSON_LRU = 120;
   var MAX_BLOB_URL_LRU = 120;
@@ -25,13 +26,61 @@
 
   var dbPromise = null;
   var localServerInfo = null;
+  var cdnBaseUrl = loadCdnBaseUrl();
   var cachedFastManifest = null;
   var cachedFastManifestKey = null;
+  var gisScriptPromise = null;
+  var gisAccessToken = null;
+  var gisTokenExpiresAt = 0;
+  var gisTokenClientId = null;
+  var cachedDriveDirectManifest = null;
+  var cachedDriveDirectKey = null;
   var imageCache = new Map();
   var imagePending = new Map();
   var jsonCache = new Map();
   var blobUrlCache = new Map();
   var rawCache = new Map();
+
+  function normalizeCdnUrl(url) {
+    return String(url || '').trim().replace(/\/+$/, '');
+  }
+
+  function loadCdnBaseUrl() {
+    try {
+      var raw = localStorage.getItem(CDN_CFG_KEY);
+      if (!raw) return '';
+      var parsed = JSON.parse(raw);
+      return normalizeCdnUrl(parsed && parsed.baseUrl);
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function getCdnBaseUrl() {
+    return cdnBaseUrl;
+  }
+
+  function setCdnBaseUrl(url) {
+    cdnBaseUrl = normalizeCdnUrl(url);
+    try {
+      if (cdnBaseUrl) localStorage.setItem(CDN_CFG_KEY, JSON.stringify({ baseUrl: cdnBaseUrl }));
+      else localStorage.removeItem(CDN_CFG_KEY);
+    } catch (e) {}
+    clearMemCaches();
+    return cdnBaseUrl;
+  }
+
+  async function testCdnBaseUrl(url) {
+    var base = normalizeCdnUrl(url);
+    if (!base) throw new Error('請輸入 CDN 網址');
+    var resp = await fetch(base + '/fast_manifest.json?t=' + Date.now(), { mode: 'cors', cache: 'no-cache' });
+    if (!resp.ok) throw new Error('CDN 回應 HTTP ' + resp.status);
+    var data = await resp.json();
+    if (!data || (!Array.isArray(data.instantPacks) && !data.version)) {
+      throw new Error('搵唔到有效 fast_manifest.json');
+    }
+    return { baseUrl: base, manifest: data };
+  }
 
   function openDB() {
     if (dbPromise) return dbPromise;
@@ -193,16 +242,43 @@
     return null;
   }
 
+  function buildEncodedPathUrl(baseUrl, normPath) {
+    var encoded = normPath.split('/').map(encodeURIComponent).join('/');
+    return baseUrl ? (baseUrl + '/' + encoded) : ('./assets/' + encoded);
+  }
+
+  async function fetchFromCdnAndCache(norm) {
+    if (!cdnBaseUrl) return null;
+    var candidates = /\.png$/i.test(norm)
+      ? [norm.replace(/\.png$/i, '.webp'), norm]
+      : [norm];
+    for (var i = 0; i < candidates.length; i++) {
+      var candPath = candidates[i];
+      try {
+        var resp = await fetch(buildEncodedPathUrl(cdnBaseUrl, candPath), { mode: 'cors' });
+        if (resp.ok) {
+          var blob = await resp.blob();
+          idbPutBatch([{ path: candPath, blob: blob, size: blob.size }]).catch(function () {});
+          return blob;
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
   async function getBlob(relPath) {
     var norm = relPath.replace(/^\/+/, '').replace(/\\/g, '/');
     var cached = await idbGetFile(norm);
     if (cached) return cached;
 
     if (localServerInfo && localServerInfo.assetsReady) {
-      var url = './assets/' + norm.split('/').map(encodeURIComponent).join('/');
-      var resp = await fetch(url);
+      var resp = await fetch(buildEncodedPathUrl('', norm));
       if (!resp.ok) return null;
       return await resp.blob();
+    }
+
+    if (cdnBaseUrl) {
+      return await fetchFromCdnAndCache(norm);
     }
     return null;
   }
@@ -222,7 +298,18 @@
     }
 
     if (localServerInfo && localServerInfo.assetsReady) {
-      return './assets/' + norm.split('/').map(encodeURIComponent).join('/');
+      return buildEncodedPathUrl('', norm);
+    }
+
+    if (cdnBaseUrl) {
+      var cdnBlob = await fetchFromCdnAndCache(norm);
+      if (cdnBlob) {
+        var cdnObjUrl = URL.createObjectURL(cdnBlob);
+        lruSet(blobUrlCache, norm, cdnObjUrl, MAX_BLOB_URL_LRU, function (old) {
+          try { URL.revokeObjectURL(old); } catch (e) {}
+        });
+        return cdnObjUrl;
+      }
     }
     return null;
   }
@@ -490,6 +577,189 @@
     return hasFast || hasLegacy;
   }
 
+  // Google Drive Direct REST API v3 via Google Identity Services (0 credit card, 0 Base64)
+  function loadGisScript() {
+    if (global.google && global.google.accounts && global.google.accounts.oauth2) {
+      return Promise.resolve();
+    }
+    if (gisScriptPromise) return gisScriptPromise;
+    gisScriptPromise = new Promise(function (resolve, reject) {
+      var sc = document.createElement('script');
+      sc.src = 'https://accounts.google.com/gsi/client';
+      sc.async = true;
+      sc.defer = true;
+      sc.onload = function () { resolve(); };
+      sc.onerror = function () {
+        gisScriptPromise = null;
+        reject(new Error('無法載入 Google Identity Services SDK'));
+      };
+      document.head.appendChild(sc);
+    });
+    return gisScriptPromise;
+  }
+
+  async function requestDriveAccessToken(clientId) {
+    var cid = String(clientId || '').trim();
+    if (!cid) throw new Error('請輸入 Google OAuth Client ID');
+    if (gisAccessToken && gisTokenClientId === cid && Date.now() < gisTokenExpiresAt - 60000) {
+      return gisAccessToken;
+    }
+    await loadGisScript();
+    return new Promise(function (resolve, reject) {
+      var tc = global.google.accounts.oauth2.initTokenClient({
+        client_id: cid,
+        scope: 'https://www.googleapis.com/auth/drive.readonly',
+        callback: function (resp) {
+          if (!resp || resp.error) {
+            reject(new Error((resp && (resp.error_description || resp.error)) || 'Google 登入授權失敗'));
+            return;
+          }
+          gisAccessToken = resp.access_token;
+          gisTokenClientId = cid;
+          var ttl = parseInt(resp.expires_in || '3600', 10) || 3600;
+          gisTokenExpiresAt = Date.now() + ttl * 1000;
+          resolve(gisAccessToken);
+        }
+      });
+      tc.requestAccessToken({ prompt: gisAccessToken ? '' : 'consent' });
+    });
+  }
+
+  async function fetchDriveDirectManifest(token, folderId) {
+    var fid = String(folderId || '').trim();
+    if (!fid) throw new Error('請輸入 Google Drive 資源包資料夾 ID');
+    if (cachedDriveDirectManifest && cachedDriveDirectKey === fid) {
+      return cachedDriveDirectManifest;
+    }
+    var q = "'" + fid.replace(/'/g, '') + "' in parents and trashed=false";
+    var listUrl = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&fields=' + encodeURIComponent('files(id,name,size)') + '&pageSize=100';
+    var resp = await fetch(listUrl, {
+      headers: { Authorization: 'Bearer ' + token }
+    });
+    if (!resp.ok) throw new Error('讀取 Drive 資料夾失敗 (HTTP ' + resp.status + ')');
+    var data = await resp.json();
+    var files = (data && data.files) || [];
+    var byName = {};
+    for (var i = 0; i < files.length; i++) {
+      byName[files[i].name] = {
+        fileId: files[i].id,
+        driveSize: parseInt(files[i].size || '0', 10) || 0
+      };
+    }
+    var mfEntry = byName['fast_manifest.json'];
+    if (!mfEntry) throw new Error('Drive 資料夾搵唔到 fast_manifest.json');
+    var mfResp = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(mfEntry.fileId) + '?alt=media', {
+      headers: { Authorization: 'Bearer ' + token }
+    });
+    if (!mfResp.ok) throw new Error('讀取 fast_manifest.json 失敗 (HTTP ' + mfResp.status + ')');
+    var man = await mfResp.json();
+    var attachMeta = function (list) {
+      if (!list) return;
+      for (var k = 0; k < list.length; k++) {
+        var m = byName[list[k].filename];
+        if (m) {
+          list[k].fileId = m.fileId;
+          list[k].driveSize = m.driveSize;
+        }
+      }
+    };
+    attachMeta(man.instantPacks);
+    attachMeta(man.backgroundPacks);
+    cachedDriveDirectManifest = man;
+    cachedDriveDirectKey = fid;
+    return man;
+  }
+
+  async function downloadDriveDirectFile(token, fileId, onBytes) {
+    var resp = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media', {
+      headers: { Authorization: 'Bearer ' + token }
+    });
+    if (!resp.ok) throw new Error('Drive 直下載失敗 (HTTP ' + resp.status + ')');
+    if (!resp.body || !resp.body.getReader) {
+      var ab = await resp.arrayBuffer();
+      if (onBytes) onBytes(ab.byteLength);
+      return ab;
+    }
+    var reader = resp.body.getReader();
+    var chunks = [];
+    var received = 0;
+    while (true) {
+      var step = await reader.read();
+      if (step.done) break;
+      chunks.push(step.value);
+      received += step.value.byteLength;
+      if (onBytes) onBytes(step.value.byteLength);
+    }
+    var merged = new Uint8Array(received);
+    var offset = 0;
+    for (var i = 0; i < chunks.length; i++) {
+      merged.set(chunks[i], offset);
+      offset += chunks[i].byteLength;
+    }
+    return merged.buffer;
+  }
+
+  async function syncPackListDriveDirect(token, packList, concurrency, onStatus) {
+    var existingPacks = await idbListPacks();
+    var haveMap = {};
+    existingPacks.forEach(function (p) { haveMap[p.id] = p; });
+    var todo = (packList || []).filter(function (pk) {
+      return !(haveMap[pk.id] && haveMap[pk.id].size === pk.size);
+    });
+    if (!todo.length) {
+      if (onStatus) onStatus('全部所需資源包已經係最新離線狀態！', 100);
+      return 0;
+    }
+
+    var totalBytes = todo.reduce(function (s, p) { return s + (p.driveSize || p.size); }, 0);
+    var downloadedBytes = 0;
+    var cursor = 0;
+    var workerCount = Math.min(Math.max(1, concurrency || 3), todo.length);
+    var completed = 0;
+
+    async function worker() {
+      while (cursor < todo.length) {
+        var pk = todo[cursor++];
+        if (!pk.fileId) throw new Error('Drive 資料夾缺少檔案：' + pk.filename);
+        var buf = await downloadDriveDirectFile(token, pk.fileId, function (delta) {
+          downloadedBytes += delta;
+          if (onStatus) {
+            var pct = Math.min(95, Math.round((downloadedBytes / Math.max(1, totalBytes)) * 95));
+            onStatus(
+              'Drive 直連秒載中 (' + (downloadedBytes / 1048576).toFixed(1) + ' / ' + (totalBytes / 1048576).toFixed(1) + ' MB)',
+              pct
+            );
+          }
+        });
+        await importZipBuffer(pk.id, pk.filename, buf, function () {});
+        completed++;
+        if (onStatus) {
+          onStatus('已匯入 ' + pk.filename + ' (' + completed + '/' + todo.length + ')', Math.min(99, Math.round((downloadedBytes / Math.max(1, totalBytes)) * 100)));
+        }
+      }
+    }
+
+    var workers = [];
+    for (var w = 0; w < workerCount; w++) workers.push(worker());
+    await Promise.all(workers);
+    if (onStatus) onStatus('Drive 直連同步完成！', 100);
+    return todo.length;
+  }
+
+  async function syncFastFromDriveDirect(clientId, folderId, onStatus) {
+    if (onStatus) onStatus('正在透過 Google OAuth 連接 Drive…', 3);
+    var token = await requestDriveAccessToken(clientId);
+    if (onStatus) onStatus('正在讀取 fast_manifest.json…', 6);
+    var man = await fetchDriveDirectManifest(token, folderId);
+    return await syncPackListDriveDirect(token, man.instantPacks || [], 3, onStatus);
+  }
+
+  async function syncBackgroundFromDriveDirect(clientId, folderId, onStatus) {
+    var token = await requestDriveAccessToken(clientId);
+    var man = await fetchDriveDirectManifest(token, folderId);
+    return await syncPackListDriveDirect(token, man.backgroundPacks || [], 2, onStatus);
+  }
+
   async function getStatusSummary() {
     var filesCount = await idbCountFiles();
     var packs = await idbListPacks();
@@ -499,18 +769,22 @@
     });
     return {
       localServer: localServerInfo,
+      cdnBaseUrl: cdnBaseUrl,
       idbFileCount: filesCount,
       importedPacks: packs,
       instantReady: instantReady,
       bgReady: bgReady,
       hasOfflineAssets: filesCount > 100,
-      hasAnyAssets: Boolean((localServerInfo && localServerInfo.assetsReady) || filesCount > 100)
+      hasAnyAssets: Boolean((localServerInfo && localServerInfo.assetsReady) || filesCount > 100 || cdnBaseUrl)
     };
   }
 
   global.SPAssets = {
     detectServer: detectServer,
     getServerInfo: function () { return localServerInfo; },
+    getCdnBaseUrl: getCdnBaseUrl,
+    setCdnBaseUrl: setCdnBaseUrl,
+    testCdnBaseUrl: testCdnBaseUrl,
     getImage: getImage,
     getJson: getJson,
     getArrayBuffer: getArrayBuffer,
@@ -521,6 +795,8 @@
     syncFastFromAppsScript: syncFastFromAppsScript,
     syncBackgroundPacks: syncBackgroundPacks,
     syncFromAppsScript: syncFromAppsScript,
+    syncFastFromDriveDirect: syncFastFromDriveDirect,
+    syncBackgroundFromDriveDirect: syncBackgroundFromDriveDirect,
     hasInstantPacksCached: hasInstantPacksCached,
     getStatusSummary: getStatusSummary,
     clearAll: idbClearAll

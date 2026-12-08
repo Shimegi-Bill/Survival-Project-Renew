@@ -50,20 +50,20 @@
   ];
 
   var MAPS = [
-    { id: 'map1',       name: '友誼之森', en: 'Wood in Friends',        elem: 'wind',  bgm: 'jungle',    friction: 1.0, thumb: 'images/interface/room/room_mode/map/jungle.png' },
-    { id: 'map2',       name: '氷寶寶',   en: 'Ice Ice Baby',           elem: 'water', bgm: 'ice',       friction: 0.38, thumb: 'images/interface/room/room_mode/map/ice.png' },
-    { id: 'map3',       name: '海盜船',   en: 'Sea Over Sea',           elem: 'water', bgm: 'pirate',    friction: 1.0, thumb: 'images/interface/room/room_mode/map/pirate.png' },
-    { id: 'map4',       name: '流浪者村', en: 'Vagabond Village',       elem: 'earth', bgm: 'street',    friction: 1.0, thumb: 'images/interface/room/room_mode/map/street.png' },
-    { id: 'map5',       name: '黑火翼谷', en: 'Valley of Dark Flame',   elem: 'fire',  bgm: 'valley',    friction: 1.0, thumb: 'images/interface/room/room_mode/map/valley.png' },
-    { id: 'map6',       name: '風之神殿', en: 'Stairway to Wind',       elem: 'wind',  bgm: 'sanctuary', friction: 1.0, thumb: 'images/interface/room/room_mode/map/sanctuary.png' },
-    { id: 'map_soccer', name: '競技足球場', en: 'Survival Stadium',     elem: 'earth', bgm: 'colosseum', friction: 1.0, thumb: 'images/interface/room/room_mode/map/soccer.png' }
+    { id: 'map1',       name: '友誼之森',   en: 'Wood in Friends',        elem: 'wind',  bgm: 'jungle',    friction: 1.0,  thumb: 'images/interface/room/room_mode/map/jungle.png',         desc: '精靈之樹與惡魔之樹共存的森林，中央河流可由跳躍或高速衝刺越過。' },
+    { id: 'map2',       name: '氷寶寶',     en: 'Ice Ice Baby',           elem: 'water', bgm: 'ice',       friction: 0.38, thumb: 'images/interface/room/room_mode/map/ice.png',            desc: '氷面摩擦力極低、移動會滑行，牆壁可反射遠距攻擊，遠程走位占優。' },
+    { id: 'map3',       name: '海盜船',     en: 'Sea Over Sea',           elem: 'water', bgm: 'pirate',    friction: 1.0,  thumb: 'images/interface/room/room_mode/map/pirate.png',         desc: '狹窄甲板決戰，海浪環繞四周，極考驗近戰壓迫與格擋反擊時機。' },
+    { id: 'map4',       name: '流浪者村',   en: 'Vagabond Village',       elem: 'earth', bgm: 'street',    friction: 1.0,  thumb: 'images/interface/room/room_mode/map/street.png',         desc: '石砌街巷與迷宮地形交錯，適合游擊迂迴與卡視角奇襲。' },
+    { id: 'map5',       name: '黑火翼谷',   en: 'Valley of Dark Flame',   elem: 'fire',  bgm: 'valley',    friction: 1.0,  thumb: 'images/interface/room/room_mode/map/valley.png',         desc: '熔岩裂縫四伏的火焰峽谷，踏入危險熔岩區域會持續扣血。' },
+    { id: 'map6',       name: '風之神殿',   en: 'Stairway to Wind',       elem: 'wind',  bgm: 'sanctuary', friction: 1.0,  thumb: 'images/interface/room/room_mode/map/sanctuary.png',      desc: '懸浮天際的遺蹟神殿，開闊高台適合空中突擊與範圍魔法對轟。' },
+    { id: 'map_soccer', name: '競技足球場', en: 'Survival Stadium',       elem: 'earth', bgm: 'colosseum', friction: 1.0,  thumb: 'images/interface/room/room_mode/map/colosseum.png',      desc: '開闊對戰競技場，正面交鋒毫無遮掩，考驗純粹操作與連招。' }
   ];
 
   var PVP_SUBMODES = [
     { id: 'survival', name: '生存混戰', desc: '全場大亂鬥，先達 8 擊殺或時間結束最多分者勝' },
     { id: 'team',     name: '團隊對戰', desc: '2v2 紅藍組隊，擊倒敵隊全員或積分領先獲勝' },
     { id: 'duel',     name: '1v1 決鬥', desc: '單挑強敵 AI，3 命制一決勝負' },
-    { id: 'king',     name: '生存之王', desc: '擊倒王者奪取皇冠，持皇冠累積分數最快獲勝' }
+    { id: 'king',     name: '生存之王', desc: '擊倒王者奪取皇冠（自帶 1.35 倍必殺暴擊），先滿分勝' }
   ];
 
   var QUEST_CHAPTERS = [
@@ -131,39 +131,187 @@
   };
 
   var PET_DEFS = [
-    { id: 'pet_pig',         name: '幸運花豬', cardImg: 'images/global/card/card_image/pet/l/pig.png',         desc: '自動吸取場地掉落的屬性精靈與丁當金幣！', cost: 2500 },
-    { id: 'pet_fire_dragon', name: '迷你火龍', cardImg: 'images/global/card/card_image/pet/l/fire_dragon.png', desc: '跟隨主人並主動噴射小火球攻擊附近敵人！',   cost: 4200 }
+    {
+      id: 'pet_pig',
+      name: '幸運花豬',
+      sprite: 'pet_pig',
+      cardImg: 'images/global/card/card_image/pet/l/pig.png',
+      desc: '場地出現精靈與丁當金幣時自動衝上前回收，幫你輕鬆執資源！',
+      cost: 2500
+    },
+    {
+      id: 'pet_fire_dragon',
+      name: '迷你火龍',
+      sprite: 'pet_fire_dragon',
+      cardImg: 'images/global/card/card_image/pet/l/fire_dragon.png',
+      desc: '緊隨主人並主動噴射小火球攻擊附近敵人，提供持續火屬性火力！',
+      cost: 4200
+    },
+    {
+      id: 'pet_slime_blue',
+      name: '天使水史萊姆',
+      sprite: 'slime_blue',
+      cardImg: 'images/global/card/card_image/pet/l/angel_slime_blue.png',
+      desc: '自動吸取場地精靈，並每 3.5 秒為主人回復 35 HP 與 8 MP！',
+      cost: 3000
+    }
   ];
 
-  // Equipment card slot types matching gold_black/level1..10/l/{elem}/{type}.png
+  // Official 3 card slots: weapon (武器), armor (防具/盾/鞋/飾品), magic (魔法)
   var EQUIP_CATALOG = [
-    { id: 'sword',   slot: 'weapon',    name: '疾風劍 / 精靈劍', desc: '提升攻擊速度與連擊手感' },
-    { id: 'axe',     slot: 'weapon',    name: '重擊戰斧',       desc: '大幅提升近戰傷害與擊退' },
-    { id: 'wand',    slot: 'weapon',    name: '魔導法杖',       desc: '大幅強化遠距離與魔法威力' },
-    { id: 'bow',     slot: 'weapon',    name: '連射長弓',       desc: '加快遠程彈道速度與射速' },
-    { id: 'armor',   slot: 'armor',     name: '守護鎧甲',       desc: '減少受到的傷害並提升 HP' },
-    { id: 'shield',  slot: 'armor',     name: '反射圓盾',       desc: '減傷＋舉盾防禦反彈傷害' },
-    { id: 'boots',   slot: 'accessory', name: '加速戰靴',       desc: '提升移動與衝刺速度' },
-    { id: 'pendant', slot: 'accessory', name: '精靈項鍊',       desc: '持續加速 HP / MP / BP 回復' },
-    { id: 'magic',   slot: 'magic',     name: '元素魔法卡',     desc: '施放 Lv1-9 屬性大魔法轟炸' }
+    {
+      id: 'sword',
+      slot: 'weapon',
+      slotLabel: '武器卡',
+      name: '精靈劍',
+      price: 1200,
+      desc: '提升近戰攻擊速度與流暢連擊（同屬性額外 +8% 攻擊加成）。',
+      statSummary: function (lv, grade) {
+        var mult = (1 + (lv - 1) * 0.14) * (grade === 'gold' ? 1.15 : 1);
+        return '近戰 +' + Math.round(16 * mult) + ' · 攻速 +' + (4 + lv * 2) + '%';
+      }
+    },
+    {
+      id: 'axe',
+      slot: 'weapon',
+      slotLabel: '武器卡',
+      name: '重擊戰斧',
+      price: 1400,
+      desc: '大幅增強近戰破壞力與擊退效果，一斧劈退圍攻敵人。',
+      statSummary: function (lv, grade) {
+        var mult = (1 + (lv - 1) * 0.14) * (grade === 'gold' ? 1.15 : 1);
+        return '近戰 +' + Math.round(22 * mult) + ' · 擊退強化';
+      }
+    },
+    {
+      id: 'bow',
+      slot: 'weapon',
+      slotLabel: '武器卡',
+      name: '疾風長弓',
+      price: 1300,
+      desc: '加快遠距離射擊頻率與彈道飛行速度。',
+      statSummary: function (lv, grade) {
+        var mult = (1 + (lv - 1) * 0.14) * (grade === 'gold' ? 1.15 : 1);
+        return '遠程 +' + Math.round(20 * mult) + ' · 射速 +' + (4 + lv * 2) + '%';
+      }
+    },
+    {
+      id: 'wand',
+      slot: 'weapon',
+      slotLabel: '武器卡',
+      name: '魔導法杖',
+      price: 1500,
+      desc: '全面強化遠距彈幕威力與魔法傷害，法師與弓手首選。',
+      statSummary: function (lv, grade) {
+        var mult = (1 + (lv - 1) * 0.14) * (grade === 'gold' ? 1.15 : 1);
+        return '遠程 +' + Math.round(24 * mult) + ' · 魔傷 +' + (5 + lv * 2) + '%';
+      }
+    },
+    {
+      id: 'armor',
+      slot: 'armor',
+      slotLabel: '防具卡',
+      name: '守護鎧甲',
+      price: 1100,
+      desc: '增加最大 HP 與物理防禦，減少受到傷害與被擊硬直時間。',
+      statSummary: function (lv, grade) {
+        var mult = (1 + (lv - 1) * 0.14) * (grade === 'gold' ? 1.15 : 1);
+        return 'HP +' + Math.round(180 * mult) + ' · 防禦 +' + Math.round(10 * mult);
+      }
+    },
+    {
+      id: 'shield',
+      slot: 'armor',
+      slotLabel: '防具卡',
+      name: '反傷圓盾',
+      price: 1100,
+      desc: '強化舉盾減傷，成功格擋時將 25% 傷害反彈給攻擊者。',
+      statSummary: function (lv, grade) {
+        var mult = (1 + (lv - 1) * 0.14) * (grade === 'gold' ? 1.15 : 1);
+        return 'HP +' + Math.round(140 * mult) + ' · 防禦 +' + Math.round(12 * mult) + ' · 反傷';
+      }
+    },
+    {
+      id: 'boots',
+      slot: 'armor',
+      slotLabel: '防具卡',
+      name: '疾風戰靴',
+      price: 1200,
+      desc: '大幅提升移動與衝刺機動性，兼顧適量體力與閃避節奏。',
+      statSummary: function (lv, grade) {
+        var mult = (1 + (lv - 1) * 0.12) * (grade === 'gold' ? 1.15 : 1);
+        return '移速 +' + Math.round(32 * mult) + ' · HP +' + Math.round(90 * mult);
+      }
+    },
+    {
+      id: 'pendant',
+      slot: 'armor',
+      slotLabel: '防具卡',
+      name: '精靈垂飾',
+      price: 1300,
+      desc: '提升 MP 上限與自然魔力恢復速度，支援高頻率魔法轟炸。',
+      statSummary: function (lv, grade) {
+        var mult = (1 + (lv - 1) * 0.12) * (grade === 'gold' ? 1.15 : 1);
+        return 'MP +' + Math.round(35 * mult) + ' · 回魔 +' + Math.round(15 * mult) + '%';
+      }
+    },
+    {
+      id: 'magic',
+      slot: 'magic',
+      slotLabel: '魔法卡',
+      name: '元素魔法卡',
+      price: 1800,
+      desc: '按 R 鍵釋放對應 Lv.1~Lv.9 屬性必殺大魔法（貫通範圍轟炸）。',
+      statSummary: function (lv, grade) {
+        var mLv = Math.min(9, lv);
+        var b = grade === 'gold' ? ' · 金卡 +15%' : '';
+        return 'Lv.' + mLv + ' 屬性大魔法' + b;
+      }
+    }
   ];
 
+  // Official special skills (S1 -> S5 from Skill Fusion)
+  var CARD_SKILLS = [
+    { level: 1, name: '致命一擊強化', desc: '暴擊機率 +6%，必殺傷害 +30%（技能 Lv.1）' },
+    { level: 2, name: '魔力節省紋章', desc: '暴擊 +9%，魔法消耗 -15%，防禦反彈 +8%（技能 Lv.2）' },
+    { level: 3, name: '精靈共振共鳴', desc: '暴擊 +12%，MP 回復 +20%，魔法消耗 -25%（技能 Lv.3）' },
+    { level: 4, name: '加速魔鞋附魔', desc: '暴擊 +15%，移動加速 +10%，防禦反彈 +16%（技能 Lv.4）' },
+    { level: 5, name: '大師極限覚醒', desc: '暴擊 +20%，必殺傷害 +50%，MP 消耗 -35%（技能 Lv.5）' }
+  ];
+
+  // Skeleton Survival level-up 3-choice upgrades mapped to authentic 50x93 card visuals
   var SURVIVAL_UPGRADES = [
-    { id: 'atk_up',   name: '劍氣增幅', desc: '近戰與遠程攻擊傷害 +20%', apply: function (b) { b.atkMul += 0.20; } },
-    { id: 'spd_up',   name: '疾風步法', desc: '移動速度 +15%、攻擊冷卻 -12%', apply: function (b) { b.spdMul += 0.15; b.cdMul *= 0.88; } },
-    { id: 'hp_up',    name: '生命湧泉', desc: '最大 HP +250 並立即回復 350 HP', apply: function (b) { b.maxHpBonus += 250; b.healNow += 350; } },
-    { id: 'mp_regen', name: '魔力共鳴', desc: 'MP 回復速度 +50%、魔法傷害 +25%', apply: function (b) { b.mpRegenMul += 0.5; b.magMul += 0.25; } },
-    { id: 'multishot',name: '三重彈幕', desc: '遠程射擊追加額外彈道扇形齊射', apply: function (b) { b.extraShots = Math.min(2, (b.extraShots || 0) + 1); } },
-    { id: 'crit_up',  name: '會心一擊', desc: '暴擊機率 +20%（暴擊 1.6 倍傷害）', apply: function (b) { b.critChance += 0.20; } },
-    { id: 'lifesteal',name: '吸血斬擊', desc: '每次近戰命中回復 18 HP', apply: function (b) { b.lifeSteal += 18; } },
-    { id: 'armor_up', name: '石魔護體', desc: '減傷 +15%，被擊中大幅減少硬直', apply: function (b) { b.dmgReduce = Math.min(0.6, b.dmgReduce + 0.15); } },
-    { id: 'cd_magic', name: '瞬發詠唱', desc: '魔法 MP 消耗 -25%、冷卻 -20%', apply: function (b) { b.mpCostMul *= 0.75; b.magCdMul *= 0.8; } }
+    { id: 'atk_up',   cardType: 'sword',   cardElem: 'fire',  cardLevel: 3, name: '火屬性劍 · 劍氣增幅', desc: '近戰與遠程攻擊傷害 +20%', apply: function (b) { b.atkMul += 0.20; } },
+    { id: 'spd_up',   cardType: 'boots',   cardElem: 'wind',  cardLevel: 2, name: '風屬性靴 · 疾風步法', desc: '移動速度 +15%、攻擊冷卻 -12%', apply: function (b) { b.spdMul += 0.15; b.cdMul *= 0.88; } },
+    { id: 'hp_up',    cardType: 'pendant', cardElem: 'water', cardLevel: 1, name: '水屬性垂飾 · 生命湧泉', desc: '最大 HP +250 並立即回復 350 HP', apply: function (b) { b.maxHpBonus += 250; b.healNow += 350; } },
+    { id: 'mp_regen', cardType: 'wand',    cardElem: 'water', cardLevel: 1, name: '水屬性法杖 · 魔力共鳴', desc: 'MP 回復速度 +50%、魔法傷害 +25%', apply: function (b) { b.mpRegenMul += 0.5; b.magMul += 0.25; } },
+    { id: 'multishot',cardType: 'bow',     cardElem: 'earth', cardLevel: 3, name: '土屬性弓 · 三重彈幕', desc: '每次遠程射擊追加額外箭矢齊射', apply: function (b) { b.extraShots = Math.min(2, (b.extraShots || 0) + 1); } },
+    { id: 'crit_up',  cardType: 'axe',     cardElem: 'fire',  cardLevel: 4, name: '火屬性斧 · 會心一擊', desc: '暴擊機率 +20%（暴擊造成 1.6 倍傷害）', apply: function (b) { b.critChance += 0.20; } },
+    { id: 'lifesteal',cardType: 'pendant', cardElem: 'fire',  cardLevel: 3, name: '火屬性垂飾 · 吸血斬擊', desc: '每次近戰命中吸取 18 HP 回復自身', apply: function (b) { b.lifeSteal += 18; } },
+    { id: 'armor_up', cardType: 'armor',   cardElem: 'earth', cardLevel: 2, name: '土屬性鎧甲 · 石魔護體', desc: '受到所有傷害 -15% 並提升硬直抗性', apply: function (b) { b.dmgReduce = Math.min(0.6, b.dmgReduce + 0.15); } },
+    { id: 'cd_magic', cardType: 'magic',   cardElem: 'wind',  cardLevel: 5, name: '風屬性魔法 · 瞬發詠唱', desc: '魔法 MP 消耗 -25%、施放冷卻 -20%', apply: function (b) { b.mpCostMul *= 0.75; b.magCdMul *= 0.8; } }
   ];
 
   function getCardImagePath(typeId, elem, level) {
     var lv = Math.max(1, Math.min(10, level || 1));
     var el = ELEM_META[elem] ? elem : 'fire';
     return 'images/global/card/card_image/gold_black/level' + lv + '/l/' + el + '/' + typeId + '.png';
+  }
+
+  function getCardFramePath(grade) {
+    if (grade === 'gold') return 'images/global/card/out_line/l/gold.png';
+    if (grade === 'pet') return 'images/global/card/out_line/l/pet.png';
+    return 'images/global/card/out_line/l/black.png';
+  }
+
+  function getCharSelectCardPath(sheetId, selected) {
+    return 'images/interface/room/char_select/ch_' + sheetId + '_btn_1_' + (selected ? 'c' : 'n') + '.png';
+  }
+
+  function getCardSkillDesc(skillLevel) {
+    var lv = Math.max(0, Math.min(5, skillLevel || 0));
+    if (lv === 0) return '尚未附加特殊技能（可經「技能合成」隨機獲得 S1~S5）';
+    return CARD_SKILLS[lv - 1].name + '：' + CARD_SKILLS[lv - 1].desc;
   }
 
   function getElementAdvantage(atkElem, defElem) {
@@ -184,6 +332,23 @@
     };
   }
 
+  function getSkillFusionCost(skillLevel) {
+    var lv = Math.max(0, skillLevel || 0);
+    return {
+      spirits: 4 + lv * 2,
+      code: 600 + lv * 400,
+      rate: Math.max(0.50, 0.92 - lv * 0.08)
+    };
+  }
+
+  function getGoldUpgradeCost(cardLevel) {
+    var lv = Math.max(1, cardLevel || 1);
+    return {
+      spirits: 6 + lv,
+      code: 1500 + lv * 250
+    };
+  }
+
   global.SPData = {
     ELEM_META: ELEM_META,
     DIR_VECTORS: DIR_VECTORS,
@@ -195,9 +360,15 @@
     MONSTER_DEFS: MONSTER_DEFS,
     PET_DEFS: PET_DEFS,
     EQUIP_CATALOG: EQUIP_CATALOG,
+    CARD_SKILLS: CARD_SKILLS,
     SURVIVAL_UPGRADES: SURVIVAL_UPGRADES,
     getCardImagePath: getCardImagePath,
+    getCardFramePath: getCardFramePath,
+    getCharSelectCardPath: getCharSelectCardPath,
+    getCardSkillDesc: getCardSkillDesc,
     getElementAdvantage: getElementAdvantage,
-    getLevelFusionCost: getLevelFusionCost
+    getLevelFusionCost: getLevelFusionCost,
+    getSkillFusionCost: getSkillFusionCost,
+    getGoldUpgradeCost: getGoldUpgradeCost
   };
 })(window);
