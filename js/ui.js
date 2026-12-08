@@ -177,10 +177,10 @@
       el.textContent = st.hasOfflineAssets
         ? '本機伺服器連線中（已離線緩存 ' + st.idbFileCount + ' 檔）'
         : '本機伺服器連線中 · 原圖原聲已就緒';
+    } else if (st.cdnBaseUrl) {
+      el.textContent = (st.cdnFormat === 'png' ? '原版高清 PNG CDN 串流中 · ' : 'WebP CDN 串流中 · ') + st.idbFileCount + ' 檔已緩存';
     } else if (st.hasOfflineAssets) {
       el.textContent = '離線資源已就緒（' + st.importedPacks.length + ' 包 / ' + st.idbFileCount + ' 檔）';
-    } else if (st.cdnBaseUrl) {
-      el.textContent = 'CDN 極速串流中 · ' + st.idbFileCount + ' 檔已緩存';
     } else {
       el.textContent = '尚未載入資源包（點右上方 📦 設定極速載入）';
     }
@@ -1032,8 +1032,8 @@
     var cdnBox = document.createElement('div');
     cdnBox.className = 'sp-box';
     cdnBox.innerHTML =
-      '<b>方法 A1（最快免下載 ZIP・0 信用卡）｜私人靜態 CDN 直連（Cloudflare Pages 免費版）</b>' +
-      '<div class="sp-credit">免費註冊 Cloudflare 拖拉上載本機 <code>cdn_static\\</code> 資料夾後，貼入你的 <code>https://xxx.pages.dev</code> 網址，遊戲即刻極速零等待按需串流圖片同音效並自動緩存離線！</div>';
+      '<b>方法 A1（最快免下載 ZIP・0 信用卡）｜私人靜態 CDN 直連（原版高清 PNG / WebP 自動偵測）</b>' +
+      '<div class="sp-credit">用 Cloudflare Pages 免費版連去你私人 GitHub 資源 Repo（無需信用卡、無需綁 R2），貼入你嘅 <code>https://xxx.pages.dev</code> 網址，遊戲會自動識別原版無損高清 PNG 或 WebP 即時串流並自動緩存離線！</div>';
     var cdnInp = document.createElement('input');
     cdnInp.className = 'sp-input';
     cdnInp.placeholder = 'https://your-private-assets.pages.dev';
@@ -1050,11 +1050,12 @@
       cdnTestBtn.disabled = true;
       try {
         var res = await global.SPAssets.testCdnBaseUrl(cdnInp.value);
-        global.SPAssets.setCdnBaseUrl(res.baseUrl);
+        var fmt = (res.manifest && res.manifest.format) || 'png';
+        global.SPAssets.setCdnBaseUrl(res.baseUrl, fmt);
         await refreshAssetBadge();
         renderHeroSection();
         renderModeOptions();
-        toast('🚀 已啟用靜態 CDN 極速串流！');
+        toast(fmt === 'png' ? '🚀 已啟用原版高清 PNG CDN 極速串流！' : '🚀 已啟用 WebP CDN 極速串流！');
       } catch (err) {
         toast('CDN 連線失敗：' + err.message);
       } finally {

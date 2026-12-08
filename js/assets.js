@@ -26,7 +26,9 @@
 
   var dbPromise = null;
   var localServerInfo = null;
-  var cdnBaseUrl = loadCdnBaseUrl();
+  var cdnCfg = loadCdnConfig();
+  var cdnBaseUrl = cdnCfg.baseUrl;
+  var cdnFormat = cdnCfg.format;
   var cachedFastManifest = null;
   var cachedFastManifestKey = null;
   var gisScriptPromise = null;
@@ -45,14 +47,17 @@
     return String(url || '').trim().replace(/\/+$/, '');
   }
 
-  function loadCdnBaseUrl() {
+  function loadCdnConfig() {
     try {
       var raw = localStorage.getItem(CDN_CFG_KEY);
-      if (!raw) return '';
+      if (!raw) return { baseUrl: '', format: 'png' };
       var parsed = JSON.parse(raw);
-      return normalizeCdnUrl(parsed && parsed.baseUrl);
+      return {
+        baseUrl: normalizeCdnUrl(parsed && parsed.baseUrl),
+        format: (parsed && parsed.format === 'webp') ? 'webp' : 'png'
+      };
     } catch (e) {
-      return '';
+      return { baseUrl: '', format: 'png' };
     }
   }
 
@@ -60,10 +65,15 @@
     return cdnBaseUrl;
   }
 
-  function setCdnBaseUrl(url) {
+  function getCdnFormat() {
+    return cdnFormat;
+  }
+
+  function setCdnBaseUrl(url, format) {
     cdnBaseUrl = normalizeCdnUrl(url);
+    cdnFormat = (format === 'webp' ? 'webp' : 'png');
     try {
-      if (cdnBaseUrl) localStorage.setItem(CDN_CFG_KEY, JSON.stringify({ baseUrl: cdnBaseUrl }));
+      if (cdnBaseUrl) localStorage.setItem(CDN_CFG_KEY, JSON.stringify({ baseUrl: cdnBaseUrl, format: cdnFormat }));
       else localStorage.removeItem(CDN_CFG_KEY);
     } catch (e) {}
     clearMemCaches();
@@ -146,8 +156,8 @@
   async function idbGetFile(path) {
     var direct = await idbGetDirect(path);
     if (direct) return direct;
-    // Transparent PNG -> WebP fallback for fast WebP asset packs
-    if (/\.png$/i.test(path)) {
+    // Skip .webp fallback when an Original HD PNG CDN is active so stale WebPs never mask HD PNGs
+    if (/\.png$/i.test(path) && !(cdnBaseUrl && cdnFormat === 'png')) {
       return await idbGetDirect(path.replace(/\.png$/i, '.webp'));
     }
     return null;
@@ -249,9 +259,14 @@
 
   async function fetchFromCdnAndCache(norm) {
     if (!cdnBaseUrl) return null;
-    var candidates = /\.png$/i.test(norm)
-      ? [norm.replace(/\.png$/i, '.webp'), norm]
-      : [norm];
+    var candidates;
+    if (/\.png$/i.test(norm)) {
+      candidates = cdnFormat === 'webp'
+        ? [norm.replace(/\.png$/i, '.webp'), norm]
+        : [norm, norm.replace(/\.png$/i, '.webp')];
+    } else {
+      candidates = [norm];
+    }
     for (var i = 0; i < candidates.length; i++) {
       var candPath = candidates[i];
       try {
@@ -770,6 +785,7 @@
     return {
       localServer: localServerInfo,
       cdnBaseUrl: cdnBaseUrl,
+      cdnFormat: cdnFormat,
       idbFileCount: filesCount,
       importedPacks: packs,
       instantReady: instantReady,
@@ -783,6 +799,7 @@
     detectServer: detectServer,
     getServerInfo: function () { return localServerInfo; },
     getCdnBaseUrl: getCdnBaseUrl,
+    getCdnFormat: getCdnFormat,
     setCdnBaseUrl: setCdnBaseUrl,
     testCdnBaseUrl: testCdnBaseUrl,
     getImage: getImage,
